@@ -1,0 +1,12 @@
+---
+description: Canlıya her zaman production dalını güncelle
+alwaysApply: true
+---
+
+# Production
+
+Vercel production dalı `main`. Yerelde `master` kullanılıyor.
+
+Canlıya almak için `origin/main`'i de güncelle. Yalnızca `master` push preview üretir.
+
+`git push origin HEAD:main` veya master push sonrası `sync-production` işi main'i eşler.
