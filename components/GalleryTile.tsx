@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { remainingLabel } from "@/components/MediaStatusBadges";
 import { CopyButton } from "@/components/CopyLink";
 import { markMediaShown, mediaWasShown, objectUrlFromCache, prefetchMedia, warmMedia } from "@/lib/media-cache";
+import { geoField } from "@/lib/geo-label";
 import { nameColorClass } from "@/lib/username";
 import { posterFromVideoUrl } from "@/lib/video-poster";
 
@@ -224,6 +225,9 @@ export type GalleryListItem = {
   tags: string[];
   owner?: string;
   holders?: { id: string; name: string }[];
+  uploadIp?: string | null;
+  uploadCity?: string | null;
+  uploadCountry?: string | null;
 };
 
 export type GallerySortKey = "date" | "name" | "views" | "type" | "size";
@@ -302,6 +306,7 @@ const GalleryCard = memo(function GalleryCard({
   checked,
   showOwner,
   showViews,
+  showGeo,
   eagerThumb,
   onToggle,
   onOpen,
@@ -310,10 +315,12 @@ const GalleryCard = memo(function GalleryCard({
   checked: boolean;
   showOwner?: boolean;
   showViews?: boolean;
+  showGeo?: boolean;
   eagerThumb?: boolean;
   onToggle: (id: string) => void;
   onOpen: (id: string) => void;
 }) {
+  const city = [post.uploadCity, post.uploadCountry].filter(Boolean).join(", ");
   return (
     <div className={`overflow-hidden rounded-2xl ${checked ? "bg-slate-900" : "bg-transparent"}`}>
       <article
@@ -396,6 +403,11 @@ const GalleryCard = memo(function GalleryCard({
               <CopyButton text={post.pageUrl} compact />
             </span>
           </div>
+          {showGeo ? (
+            <p className="font-medium text-slate-800 dark:text-slate-100">
+              IP: {geoField(post.uploadIp)} · Şehir: {geoField(city)}
+            </p>
+          ) : null}
         </div>
       </article>
     </div>
@@ -408,6 +420,7 @@ export function GalleryListTable({
   allSelected,
   showOwner,
   showViews,
+  showGeo,
   sort,
   onSort,
   onToggle,
@@ -419,6 +432,7 @@ export function GalleryListTable({
   allSelected: boolean;
   showOwner?: boolean;
   showViews?: boolean;
+  showGeo?: boolean;
   sort: GallerySort;
   onSort: (sort: GallerySort) => void;
   onToggle: (id: string) => void;
@@ -450,6 +464,7 @@ export function GalleryListTable({
             checked={selectedSet.has(post.id)}
             showOwner={showOwner}
             showViews={showViews}
+            showGeo={showGeo}
             eagerThumb={post.type === "image" && index < 32}
             onToggle={onToggle}
             onOpen={onOpen}

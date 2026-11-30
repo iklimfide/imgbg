@@ -10,6 +10,7 @@ import { MediaEditPanel } from "@/components/MediaEditPanel";
 import { MediaPreview } from "@/components/MediaPreview";
 import { ModalCloseButton } from "@/components/ModalCloseButton";
 import { TagChips } from "@/components/TagEditor";
+import { geoField } from "@/lib/geo-label";
 import { prefetchMedia } from "@/lib/media-cache";
 import { cleanTags, matchesTagFilter, toggleTagFilter, uniqueTags, withoutTags } from "@/lib/tags";
 import { nameColorClass } from "@/lib/username";
@@ -30,6 +31,9 @@ export type AdminPostCard = {
   expiresAt: string | null;
   views: number;
   createdAt: string;
+  uploadIp: string | null;
+  uploadCity: string | null;
+  uploadCountry: string | null;
   pageUrl: string;
   src: string;
   thumbSrc: string;
@@ -502,6 +506,7 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
           allSelected={allFiltered}
           showOwner
           showViews
+          showGeo
           sort={sort}
           onSort={setSort}
           onToggle={toggleSelected}
@@ -539,6 +544,9 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
                           : "Misafir"}
                     </span>
                   )}
+                <span className="mt-1 block text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  IP: {geoField(open.uploadIp)} · Şehir: {geoField([open.uploadCity, open.uploadCountry].filter(Boolean).join(", "))}
+                </span>
               </p>
               <MediaPreview type={open.type} src={open.src} />
               <MediaEditPanel

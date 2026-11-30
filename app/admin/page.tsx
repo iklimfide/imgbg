@@ -70,6 +70,8 @@ export default async function AdminPage() {
     const tags = uniqueTags(tagSource.map((item) => ({ tags: parseTags(item.post.tags) })));
     const views = tagSource.reduce((sum, item) => sum + (item.post.views ?? 0), 0);
     const allHidden = live.length > 0 && live.every((item) => item.post.hiddenAt);
+    const geo =
+      group.find((item) => item.post.uploadIp || item.post.uploadCity || item.post.uploadCountry)?.post ?? source;
     cards.push({
       id: source.id,
       userId: source.userId,
@@ -90,6 +92,9 @@ export default async function AdminPage() {
       expiresAt: iso(source.expiresAt),
       views,
       createdAt: iso(source.createdAt) ?? new Date().toISOString(),
+      uploadIp: geo.uploadIp ?? null,
+      uploadCity: geo.uploadCity ?? null,
+      uploadCountry: geo.uploadCountry ?? null,
       pageUrl: shareUrl(source.id, origin),
       src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
       thumbSrc:

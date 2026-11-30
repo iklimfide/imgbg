@@ -79,6 +79,9 @@ export async function POST(
     passwordHash: null,
     tags: source.tags,
     expiresAt: resolveExpiry(true, ttl, source.type),
+    uploadIp: source.uploadIp,
+    uploadCity: source.uploadCity,
+    uploadCountry: source.uploadCountry,
     createdAt: new Date(),
   });
 

@@ -85,6 +85,9 @@ export const posts = sqliteTable(
     hiddenAt: integer("hidden_at", { mode: "timestamp_ms" }),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     tags: text("tags"),
+    uploadIp: text("upload_ip"),
+    uploadCity: text("upload_city"),
+    uploadCountry: text("upload_country"),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),

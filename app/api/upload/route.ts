@@ -1,8 +1,10 @@
+import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { posts, type Post } from "@/db/schema";
 import { isAdminEmail } from "@/lib/admin";
 import { hashSharePassword } from "@/lib/password";
 import { fileBaseName, findExistingUpload } from "@/lib/existing-upload";
+import { resolveClientGeo } from "@/lib/client-geo";
 import { guestKeyFromRequest, usedStorage } from "@/lib/posts";
 import { fileLimit, formatMb, resolveExpiry, storageLimit, ttlLabel } from "@/lib/quota";
 import { ensureR2Cors, headFromR2, isR2Configured, signedPutUrl, thumbR2Key } from "@/lib/r2";
@@ -31,6 +33,9 @@ type Ctx = {
   isMember: boolean;
   isAdmin: boolean;
   guestKey: string | null;
+  uploadIp: string;
+  uploadCity: string | null;
+  uploadCountry: string | null;
 };
 
 function guestKeyFromHeaders(headerList: Headers) {
@@ -69,7 +74,7 @@ function existingResponse(row: Post) {
   });
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     if (!isR2Configured()) {
       return jsonError(
@@ -84,7 +89,16 @@ export async function POST(request: Request) {
     const isMember = Boolean(user);
     const isAdmin = isAdminEmail(user?.email);
     const guestKey = isMember ? null : guestKeyFromHeaders(request.headers);
-    const ctx: Ctx = { user, isMember, isAdmin, guestKey };
+    const geo = await resolveClientGeo(request.headers);
+    const ctx: Ctx = {
+      user,
+      isMember,
+      isAdmin,
+      guestKey,
+      uploadIp: geo.ip,
+      uploadCity: geo.city,
+      uploadCountry: geo.country,
+    };
 
     const body = (await request.json().catch(() => null)) as PrepareBody | null;
     if (!body) {
@@ -189,6 +203,9 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
       originalName: typeof body.name === "string" ? body.name : null,
       passwordHash: password ? hashSharePassword(password) : null,
       expiresAt,
+      uploadIp: ctx.uploadIp,
+      uploadCity: ctx.uploadCity,
+      uploadCountry: ctx.uploadCountry,
       createdAt: new Date(),
     });
 

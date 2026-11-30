@@ -101,6 +101,17 @@ export async function ensureD1Schema() {
   } catch {
     /* sütun zaten varsa D1 hata verir */
   }
+  for (const statement of [
+    "ALTER TABLE posts ADD COLUMN upload_ip TEXT",
+    "ALTER TABLE posts ADD COLUMN upload_city TEXT",
+    "ALTER TABLE posts ADD COLUMN upload_country TEXT",
+  ]) {
+    try {
+      await d1Raw(statement, []);
+    } catch {
+      /* sütun zaten varsa D1 hata verir */
+    }
+  }
 }
 
 export function createD1Db(): SqliteRemoteDatabase<typeof schema> {

@@ -58,5 +58,16 @@ async function openLocalSqlite(): Promise<AppDb> {
   } catch {
     /* sütun zaten varsa SQLite hata verir */
   }
+  for (const statement of [
+    "ALTER TABLE posts ADD COLUMN upload_ip TEXT",
+    "ALTER TABLE posts ADD COLUMN upload_city TEXT",
+    "ALTER TABLE posts ADD COLUMN upload_country TEXT",
+  ]) {
+    try {
+      sqlite.exec(statement);
+    } catch {
+      /* sütun zaten varsa SQLite hata verir */
+    }
+  }
   return drizzle(sqlite, { schema, logger: false }) as unknown as AppDb;
 }
