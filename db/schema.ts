@@ -88,6 +88,8 @@ export const posts = sqliteTable(
     uploadIp: text("upload_ip"),
     uploadCity: text("upload_city"),
     uploadCountry: text("upload_country"),
+    viewOnce: integer("view_once", { mode: "boolean" }).notNull().default(false),
+    viewedAt: integer("viewed_at", { mode: "timestamp_ms" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" })
       .notNull()
       .$defaultFn(() => new Date()),

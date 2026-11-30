@@ -100,12 +100,14 @@ export default async function AdminPage() {
       uploadIp: fromSql?.ip ?? geo.uploadIp ?? null,
       uploadCity: fromSql?.city ?? geo.uploadCity ?? null,
       uploadCountry: fromSql?.country ?? geo.uploadCountry ?? null,
+      viewOnce: Boolean(source.viewOnce),
+      viewedAt: iso(source.viewedAt),
       pageUrl: shareUrl(source.id, origin),
-      src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
+      src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce)),
       thumbSrc:
         source.type === "image" || source.type === "video"
-          ? publicThumbUrl(source.id, source.r2Key, Boolean(source.passwordHash))
-          : publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
+          ? publicThumbUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce))
+          : publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce)),
       tags,
     });
   }

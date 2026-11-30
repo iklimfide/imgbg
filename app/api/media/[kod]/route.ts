@@ -1,5 +1,6 @@
 import { isAdminEmail } from "@/lib/admin";
-import { getPost, isPubliclyVisible } from "@/lib/posts";
+import { isCrawlerRequest } from "@/lib/crawler";
+import { consumeViewOnce, getPost, isPubliclyVisible, isViewOnce, isViewOnceSpent } from "@/lib/posts";
 import { getFromR2, isR2Configured, signedGetUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 import { hasUnlocked } from "@/lib/unlock";
@@ -22,31 +23,46 @@ export async function GET(
   }
 
   const owner = Boolean(session?.user?.id && session.user.id === post.userId);
-  if (!isPubliclyVisible(post) && !admin && !owner) {
+  const privileged = admin || owner;
+
+  if (isViewOnce(post)) {
+    if (isCrawlerRequest(request) && !privileged) {
+      return new Response("Bulunamadı", { status: 404 });
+    }
+    if (!privileged && isViewOnceSpent(post)) {
+      return new Response("Görüldü", { status: 410 });
+    }
+  } else if (!isPubliclyVisible(post) && !privileged) {
     return new Response("Bulunamadı", { status: 404 });
   }
 
-  if (post.passwordHash && !admin) {
+  if (post.passwordHash && !privileged) {
     const unlocked = await hasUnlocked(kod);
-    if (!owner && !unlocked) {
+    if (!unlocked) {
       return new Response("Şifre gerekli", { status: 401 });
     }
   }
 
-  if (!capture && !post.passwordHash && isPubliclyVisible(post)) {
-    const url = await signedGetUrl(post.r2Key);
-    return Response.redirect(url, 302);
+  if (isViewOnce(post) && !privileged) {
+    await consumeViewOnce(kod);
   }
 
-  const object = await getFromR2(post.r2Key);
-  if (!object.stream) {
-    return new Response("Dosya yok", { status: 404 });
+  if (isViewOnce(post) || capture || post.passwordHash || !isPubliclyVisible(post)) {
+    const object = await getFromR2(post.r2Key);
+    if (!object.stream) {
+      return new Response("Dosya yok", { status: 404 });
+    }
+    return new Response(object.stream, {
+      headers: {
+        "Content-Type": post.mime,
+        ...(isViewOnce(post) ? { "Content-Disposition": "inline" } : {}),
+        "Cache-Control": isViewOnce(post)
+          ? "private, no-store, no-cache, max-age=0"
+          : "private, max-age=604800, stale-while-revalidate=2592000",
+      },
+    });
   }
 
-  return new Response(object.stream, {
-    headers: {
-      "Content-Type": post.mime,
-      "Cache-Control": "private, max-age=604800, stale-while-revalidate=2592000",
-    },
-  });
+  const url = await signedGetUrl(post.r2Key);
+  return Response.redirect(url, 302);
 }

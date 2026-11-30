@@ -228,6 +228,8 @@ export type GalleryListItem = {
   uploadIp?: string | null;
   uploadCity?: string | null;
   uploadCountry?: string | null;
+  viewOnce?: boolean;
+  viewedAt?: string | null;
 };
 
 export type GallerySortKey = "date" | "name" | "views" | "type" | "size";
@@ -264,8 +266,14 @@ function statusText(post: GalleryListItem) {
   if (post.deletedAt) {
     return "Galeriden çıktı";
   }
+  if (post.viewOnce && post.viewedAt) {
+    return "Tek iz · görüldü";
+  }
   if (post.hiddenAt) {
     return "Gizli";
+  }
+  if (post.viewOnce) {
+    return "Tek iz";
   }
   const ttl = remainingLabel(post.expiresAt);
   if (ttl) {

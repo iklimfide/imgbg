@@ -34,6 +34,8 @@ export type AdminPostCard = {
   uploadIp: string | null;
   uploadCity: string | null;
   uploadCountry: string | null;
+  viewOnce?: boolean;
+  viewedAt?: string | null;
   pageUrl: string;
   src: string;
   thumbSrc: string;
@@ -72,6 +74,12 @@ type KindFilter = (typeof KIND_FILTERS)[number]["key"];
 function statusOf(post: AdminPostCard) {
   if (post.deletedAt) {
     return { key: "removed" as const, label: "Galeriden çıktı" };
+  }
+  if (post.viewOnce && post.viewedAt) {
+    return { key: "hidden" as const, label: "Tek iz · görüldü" };
+  }
+  if (post.viewOnce) {
+    return { key: "live" as const, label: "Tek iz" };
   }
   if (post.hiddenAt) {
     return { key: "hidden" as const, label: "Gizli" };

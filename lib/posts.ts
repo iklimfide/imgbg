@@ -24,8 +24,16 @@ export function isExpired(post: Post) {
   return Boolean(exp && exp < Date.now());
 }
 
+export function isViewOnce(post: Pick<Post, "viewOnce">) {
+  return Boolean(post.viewOnce);
+}
+
+export function isViewOnceSpent(post: Pick<Post, "viewOnce" | "viewedAt">) {
+  return Boolean(post.viewOnce && post.viewedAt);
+}
+
 export function isPubliclyVisible(post: Post) {
-  return !post.deletedAt && !post.hiddenAt && !isExpired(post);
+  return !post.deletedAt && !post.hiddenAt && !isExpired(post) && !isViewOnceSpent(post);
 }
 
 export const notRemoved = and(
@@ -58,6 +66,25 @@ export async function incrementViews(kod: string) {
     .update(posts)
     .set({ views: sql`${posts.views} + 1` })
     .where(eq(posts.id, kod));
+}
+
+export async function consumeViewOnce(kod: string) {
+  const db = await getDb();
+  const now = new Date();
+  if (process.env.CLOUDFLARE_D1_DATABASE_ID && process.env.CLOUDFLARE_API_TOKEN) {
+    const { execD1 } = await import("@/db/d1-http");
+    await execD1(
+      "UPDATE posts SET viewed_at = ?, views = coalesce(views, 0) + 1 WHERE id = ? AND view_once = 1 AND viewed_at IS NULL",
+      [now.getTime(), kod],
+    );
+  } else {
+    await db
+      .update(posts)
+      .set({ viewedAt: now, views: sql`${posts.views} + 1` })
+      .where(and(eq(posts.id, kod), eq(posts.viewOnce, true), isNull(posts.viewedAt)));
+  }
+  const latest = await getPost(kod);
+  return Boolean(latest?.viewedAt);
 }
 
 export async function getPost(kod: string) {
@@ -164,6 +191,9 @@ export async function getLivePost(kod: string) {
   }
   if (isExpired(post)) {
     await softDeletePost(kod);
+    return null;
+  }
+  if (isViewOnceSpent(post)) {
     return null;
   }
   return post;

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { MediaView } from "@/components/MediaView";
+import { OnceGone } from "@/components/OnceReveal";
 import { SaveToGallery } from "@/components/SaveToGallery";
 import { SharePromo } from "@/components/SharePromo";
 import { UnlockForm } from "@/components/UnlockForm";
 import { isAdminEmail } from "@/lib/admin";
-import { getLivePost, getPost, incrementViews, isExpired } from "@/lib/posts";
+import { getLivePost, getPost, incrementViews, isExpired, isViewOnce, isViewOnceSpent } from "@/lib/posts";
 import { publicMediaUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 import { NO_INDEX } from "@/lib/seo";
@@ -33,13 +34,40 @@ export async function generateMetadata({
     return { title: { absolute: SITE_NAME }, robots: NO_INDEX };
   }
 
-  const post = await getLivePost(kod);
+  const live = await getLivePost(kod);
+  const spent = !live ? await getPost(kod) : null;
+  if (spent && isViewOnceSpent(spent)) {
+    const title = `Görüldü · ${SITE_NAME}`;
+    const description = "Bu tek kullanımlık içerik bir kez görüntülendi.";
+    return {
+      title: { absolute: title },
+      description,
+      robots: NO_INDEX,
+      openGraph: { title, description, url: page, siteName: SITE_NAME, type: "website", images: [{ url: logo, alt: SITE_NAME }] },
+      twitter: { card: "summary", title, description, images: [logo] },
+    };
+  }
+
+  const post = live;
   if (!post) {
     return {
       title: { absolute: `Süre doldu · ${SITE_NAME}` },
       description: "Bu medyanın süresi dolmuş. Lütfen link sahibi ile iletişime geçiniz.",
       robots: NO_INDEX,
       openGraph: { url: page, images: [{ url: logo, alt: SITE_NAME }] },
+    };
+  }
+
+  if (isViewOnce(post)) {
+    const title = `Tek kullanımlık · ${SITE_NAME}`;
+    const description = "Bu içerik bir kez görüntülenir.";
+    return {
+      title: { absolute: title },
+      description,
+      robots: NO_INDEX,
+      alternates: { canonical: page },
+      openGraph: { title, description, url: page, siteName: SITE_NAME, type: "website", images: [{ url: logo, alt: SITE_NAME }] },
+      twitter: { card: "summary", title, description, images: [logo] },
     };
   }
 
@@ -99,9 +127,19 @@ export default async function PaylasimPage({
   const admin = isAdminEmail(session?.user?.email);
   let post = live;
   let adminOnly = false;
-  if (!post && admin) {
-    post = await getPost(kod);
-    adminOnly = Boolean(post);
+  if (!post) {
+    const spent = await getPost(kod);
+    if (spent && isViewOnceSpent(spent) && !admin) {
+      return (
+        <div className="mx-auto w-full max-w-3xl">
+          <OnceGone />
+        </div>
+      );
+    }
+    if (admin && spent) {
+      post = spent;
+      adminOnly = true;
+    }
   }
   if (!post) {
     notFound();
@@ -114,17 +152,19 @@ export default async function PaylasimPage({
     return <UnlockForm kod={kod} />;
   }
 
-  if (!adminOnly && !isOwner) {
+  if (!adminOnly && !isOwner && !isViewOnce(post)) {
     void incrementViews(kod);
   }
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 sm:space-y-5">
-      <MediaView post={post} />
-      {!adminOnly ? (
-        <SaveToGallery kod={kod} signedIn={Boolean(session?.user)} owned={isOwner} />
+      <MediaView post={post} holdOnce={!adminOnly && isViewOnce(post)} />
+      {!adminOnly && !isViewOnce(post) ? (
+        <>
+          <SaveToGallery kod={kod} signedIn={Boolean(session?.user)} owned={isOwner} />
+          <SharePromo />
+        </>
       ) : null}
-      <SharePromo />
       {adminOnly ? (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           Bu paylaşım kullanıcılara kapalı

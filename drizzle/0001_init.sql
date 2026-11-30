@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS posts (
   upload_ip TEXT,
   upload_city TEXT,
   upload_country TEXT,
+  view_once INTEGER NOT NULL DEFAULT 0,
+  viewed_at INTEGER,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS posts_userId_idx ON posts(user_id);

@@ -236,6 +236,7 @@ export function UploadPanel({
   const [items, setItems] = useState<QueueItem[]>([]);
   const [ttl, setTtl] = useState(defaultTtl(initialKind));
   const [protect, setProtect] = useState(false);
+  const [viewOnce, setViewOnce] = useState(false);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -682,6 +683,7 @@ export function UploadPanel({
             kind,
             ttl,
             password: protect ? password.trim() : "",
+            viewOnce,
             name: item.file.name,
             mime,
           },
@@ -696,6 +698,7 @@ export function UploadPanel({
         note = [
           json.permanent ? "Bu paylaşımlar kalıcı." : json.ttlLabel,
           json.protected ? "Şifre korumalı." : "",
+          viewOnce ? "Tek kullanımlık; WhatsApp önizlemesi resmi açmaz." : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -726,6 +729,7 @@ export function UploadPanel({
     setPaused(false);
     setPassword("");
     setProtect(false);
+    setViewOnce(false);
     setItems([]);
     if (uploaded.length > 0) {
       setResults(uploaded);
@@ -1007,6 +1011,29 @@ export function UploadPanel({
               </p>
             ) : null}
           </label>
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-900 dark:bg-rose-950/35">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Tek kullanımlık</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={viewOnce}
+                onClick={() => setViewOnce((value) => !value)}
+                className={`relative h-7 w-12 rounded-full transition ${
+                  viewOnce ? "bg-rose-600" : "bg-slate-300 dark:bg-slate-600"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white transition ${
+                    viewOnce ? "left-5" : "left-0.5"
+                  }`}
+                />
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Alıcı bir kez görüntüler.
+            </p>
+          </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/35">
             <div className="flex items-center justify-between gap-3">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Şifre koruması</span>

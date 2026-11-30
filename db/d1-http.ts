@@ -171,6 +171,8 @@ export async function ensureD1Schema() {
     "ALTER TABLE posts ADD COLUMN upload_ip TEXT",
     "ALTER TABLE posts ADD COLUMN upload_city TEXT",
     "ALTER TABLE posts ADD COLUMN upload_country TEXT",
+    "ALTER TABLE posts ADD COLUMN view_once INTEGER DEFAULT 0",
+    "ALTER TABLE posts ADD COLUMN viewed_at INTEGER",
   ]) {
     try {
       await d1Raw(statement, []);
