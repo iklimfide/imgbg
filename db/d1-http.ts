@@ -27,6 +27,68 @@ export async function execD1(sql: string, params: unknown[] = []) {
   return d1Raw(sql, params);
 }
 
+function cell(row: unknown, index: number, ...keys: string[]) {
+  if (Array.isArray(row)) {
+    const value = row[index];
+    return value == null || value === "" ? null : String(value);
+  }
+  if (row && typeof row === "object") {
+    const record = row as Record<string, unknown>;
+    for (const key of keys) {
+      const value = record[key];
+      if (value != null && value !== "") {
+        return String(value);
+      }
+    }
+  }
+  return null;
+}
+
+export async function ensureUploadGeoColumns() {
+  const info = await d1Raw("PRAGMA table_info(posts)", []);
+  const names = new Set(info.map((row) => cell(row, 1, "name")).filter(Boolean));
+  for (const column of ["upload_ip", "upload_city", "upload_country"]) {
+    if (!names.has(column)) {
+      await d1Raw(`ALTER TABLE posts ADD COLUMN ${column} TEXT`, []);
+    }
+  }
+}
+
+export async function setPostGeo(
+  id: string,
+  geo: { ip: string; city: string | null; country: string | null },
+) {
+  await ensureUploadGeoColumns();
+  await d1Raw("UPDATE posts SET upload_ip = ?, upload_city = ?, upload_country = ? WHERE id = ?", [
+    geo.ip,
+    geo.city,
+    geo.country,
+    id,
+  ]);
+}
+
+export async function loadPostsGeo() {
+  try {
+    await ensureUploadGeoColumns();
+    const rows = await d1Raw("SELECT id, upload_ip, upload_city, upload_country FROM posts", []);
+    const map = new Map<string, { ip: string | null; city: string | null; country: string | null }>();
+    for (const row of rows) {
+      const id = cell(row, 0, "id");
+      if (!id) {
+        continue;
+      }
+      map.set(id, {
+        ip: cell(row, 1, "upload_ip", "uploadIp"),
+        city: cell(row, 2, "upload_city", "uploadCity"),
+        country: cell(row, 3, "upload_country", "uploadCountry"),
+      });
+    }
+    return map;
+  } catch {
+    return new Map<string, { ip: string | null; city: string | null; country: string | null }>();
+  }
+}
+
 async function d1Raw(sql: string, params: unknown[]) {
   const account = env("CLOUDFLARE_ACCOUNT_ID");
   const databaseId = env("CLOUDFLARE_D1_DATABASE_ID");
@@ -94,7 +156,11 @@ export async function ensureD1Schema() {
     return;
   }
   for (const statement of ALBUM_SQL) {
-    await d1Raw(statement, []);
+    try {
+      await d1Raw(statement, []);
+    } catch {
+      /* tablo zaten varsa D1 hata verir */
+    }
   }
   try {
     await d1Raw("ALTER TABLE posts ADD COLUMN tags TEXT", []);

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AdminGallery, type AdminPostCard } from "@/components/AdminGallery";
 import { AdminNav } from "@/components/AdminNav";
 import { getDb } from "@/db";
+import { loadPostsGeo } from "@/db/d1-http";
 import { posts, user } from "@/db/schema";
 import { isAdminEmail } from "@/lib/admin";
 import { getSession } from "@/lib/session";
@@ -29,6 +30,9 @@ export default async function AdminPage() {
 
   const origin = getSiteUrl();
   const db = await getDb();
+  const geoMap = await loadPostsGeo().catch(
+    () => new Map<string, { ip: string | null; city: string | null; country: string | null }>(),
+  );
   const items = await db
     .select({
       post: posts,
@@ -72,6 +76,7 @@ export default async function AdminPage() {
     const allHidden = live.length > 0 && live.every((item) => item.post.hiddenAt);
     const geo =
       group.find((item) => item.post.uploadIp || item.post.uploadCity || item.post.uploadCountry)?.post ?? source;
+    const fromSql = geoMap.get(source.id) ?? geoMap.get(geo.id);
     cards.push({
       id: source.id,
       userId: source.userId,
@@ -92,9 +97,9 @@ export default async function AdminPage() {
       expiresAt: iso(source.expiresAt),
       views,
       createdAt: iso(source.createdAt) ?? new Date().toISOString(),
-      uploadIp: geo.uploadIp ?? null,
-      uploadCity: geo.uploadCity ?? null,
-      uploadCountry: geo.uploadCountry ?? null,
+      uploadIp: fromSql?.ip ?? geo.uploadIp ?? null,
+      uploadCity: fromSql?.city ?? geo.uploadCity ?? null,
+      uploadCountry: fromSql?.country ?? geo.uploadCountry ?? null,
       pageUrl: shareUrl(source.id, origin),
       src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
       thumbSrc:

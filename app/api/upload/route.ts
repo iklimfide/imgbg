@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { posts, type Post } from "@/db/schema";
 import { isAdminEmail } from "@/lib/admin";
@@ -62,6 +63,20 @@ function failMessage(cause: unknown) {
   return cause instanceof Error ? cause.message : "Yükleme başarısız.";
 }
 
+async function persistGeo(id: string, ctx: Ctx) {
+  const geo = { ip: ctx.uploadIp, city: ctx.uploadCity, country: ctx.uploadCountry };
+  if (process.env.CLOUDFLARE_D1_DATABASE_ID && process.env.CLOUDFLARE_API_TOKEN) {
+    const { setPostGeo } = await import("@/db/d1-http");
+    await setPostGeo(id, geo);
+    return;
+  }
+  const db = await getDb();
+  await db
+    .update(posts)
+    .set({ uploadIp: geo.ip, uploadCity: geo.city, uploadCountry: geo.country })
+    .where(eq(posts.id, id));
+}
+
 function existingResponse(row: Post) {
   return Response.json({
     kod: row.id,
@@ -115,6 +130,7 @@ export async function POST(request: NextRequest) {
       kind: parseMediaKind(body.kind ?? "image"),
     });
     if (existing) {
+      await persistGeo(existing.id, ctx).catch(() => undefined);
       return existingResponse(existing);
     }
     const limitKey = isMember ? `upload:user:${user!.id}` : `upload:guest:${guestKey}`;
@@ -191,6 +207,10 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
 
   try {
     const expiresAt = resolveExpiry(ctx.isMember, ttl, meta.type);
+    if (process.env.CLOUDFLARE_D1_DATABASE_ID && process.env.CLOUDFLARE_API_TOKEN) {
+      const { ensureUploadGeoColumns } = await import("@/db/d1-http");
+      await ensureUploadGeoColumns();
+    }
     const db = await getDb();
     await db.insert(posts).values({
       id: kod,
@@ -208,6 +228,7 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
       uploadCountry: ctx.uploadCountry,
       createdAt: new Date(),
     });
+    await persistGeo(kod, ctx);
 
     if (meta.type === "image") {
       await ensureThumb(r2Key).catch(() => undefined);
