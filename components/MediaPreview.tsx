@@ -14,6 +14,9 @@ export function MediaPreview({
   const display = cachedSrc ?? src;
 
   useEffect(() => {
+    if (type !== "image") {
+      return;
+    }
     prefetchMedia(src);
     void warmMedia(src);
     let active = true;
@@ -30,15 +33,15 @@ export function MediaPreview({
     return () => {
       active = false;
     };
-  }, [src]);
+  }, [src, type]);
 
   if (type === "video") {
     return (
       <video
         controls
         playsInline
-        preload="metadata"
-        src={display}
+        preload="auto"
+        src={src}
         className="mx-auto max-h-[70vh] w-full max-w-full rounded-2xl bg-black sm:max-h-[80vh]"
       />
     );
@@ -47,7 +50,7 @@ export function MediaPreview({
   if (type === "audio") {
     return (
       <div className="rounded-xl bg-slate-100 p-4 dark:bg-slate-800">
-        <audio controls src={src} className="w-full" />
+        <audio controls preload="metadata" src={src} className="w-full" />
       </div>
     );
   }
