@@ -6,8 +6,10 @@ import { AudioRecorder, type AudioRecorderHandle } from "@/components/AudioRecor
 import { PasswordInput } from "@/components/PasswordInput";
 import { ErrorModal } from "@/components/ErrorModal";
 import { LinkAddModal } from "@/components/LinkAddModal";
+import { PasteCatchModal } from "@/components/PasteCatchModal";
 import { ShareSuccessModal, type ShareResult } from "@/components/ShareSuccessModal";
 import { UploadProgressModal } from "@/components/UploadProgressModal";
+import { clipboardDenied, filesFromClipboard, filesFromClipboardApi } from "@/lib/clipboard-files";
 import { parseHttpUrls } from "@/lib/http-urls";
 import { fileLimit, formatMb, ttlOptionsFor } from "@/lib/quota";
 import { normalizeHttpUrl, readSeenLinks, rememberSeenLinks } from "@/lib/seen-links";
@@ -249,6 +251,8 @@ export function UploadPanel({
   const [fetchingNote, setFetchingNote] = useState("");
   const [fetchingPaused, setFetchingPaused] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [pastePadOpen, setPastePadOpen] = useState(false);
+  const [pasting, setPasting] = useState(false);
 
   const isImage = kind === "image";
   const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
@@ -267,29 +271,8 @@ export function UploadPanel({
   }, [member]);
 
   useEffect(() => {
-    function filesFromClipboard(data: DataTransfer | null) {
-      if (!data) {
-        return [] as File[];
-      }
-      const fromList = Array.from(data.files ?? []);
-      if (fromList.length) {
-        return fromList;
-      }
-      const fromItems: File[] = [];
-      for (const item of Array.from(data.items ?? [])) {
-        if (item.kind !== "file") {
-          continue;
-        }
-        const file = item.getAsFile();
-        if (file) {
-          fromItems.push(file);
-        }
-      }
-      return fromItems;
-    }
-
     function onPaste(event: ClipboardEvent) {
-      if (pending || fetchingUrl || kind === "audio" || linkOpen) {
+      if (pending || fetchingUrl || kind === "audio" || linkOpen || pastePadOpen) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -297,33 +280,12 @@ export function UploadPanel({
         return;
       }
       const files = filesFromClipboard(event.clipboardData);
-      const matching = files.filter((file) =>
-        kind === "image" ? file.type.startsWith("image/") : file.type.startsWith("video/"),
-      );
-      if (matching.length) {
-        event.preventDefault();
-        addFiles(matching);
-        return;
-      }
-      if (files.length) {
-        event.preventDefault();
-        setError(
-          kind === "image"
-            ? "Yapıştırılan dosya bir resim değil. Video ise Video yükle sekmesini kullan."
-            : "Yapıştırılan dosya bir video değil. Resim ise Resim yükle sekmesini kullan.",
-        );
-        return;
-      }
-      const urls = parseHttpUrls(event.clipboardData?.getData("text") ?? "");
-      if (!urls.length) {
+      const text = event.clipboardData?.getData("text") ?? "";
+      if (!files.length && !parseHttpUrls(text).length) {
         return;
       }
       event.preventDefault();
-      void addFromUrls(urls).then((message) => {
-        if (message && !message.includes("zaten ekli")) {
-          setError(message);
-        }
-      });
+      void consumeClipboard(files, text, false);
     }
 
     window.addEventListener("paste", onPaste);
@@ -552,6 +514,61 @@ export function UploadPanel({
       parts.push(failed.join("\n"));
     }
     return parts.join(" ");
+  }
+
+  async function consumeClipboard(files: File[], text: string, fromButton: boolean) {
+    const matching = files.filter((file) =>
+      kind === "image" ? file.type.startsWith("image/") : file.type.startsWith("video/"),
+    );
+    if (matching.length) {
+      addFiles(matching);
+      setPastePadOpen(false);
+      return true;
+    }
+    if (files.length) {
+      setError(
+        kind === "image"
+          ? "Yapıştırılan dosya bir resim değil. Video ise Video yükle sekmesini kullan."
+          : "Yapıştırılan dosya bir video değil. Resim ise Resim yükle sekmesini kullan.",
+      );
+      return true;
+    }
+    const urls = parseHttpUrls(text);
+    if (!urls.length) {
+      if (fromButton && pastePadOpen) {
+        setError("Panoda resim veya bağlantı yok. Önce kopyalayıp bu kutuya uzun basarak yapıştırın.");
+      }
+      return false;
+    }
+    const message = await addFromUrls(urls);
+    if (message && !message.includes("zaten ekli")) {
+      setError(message);
+    }
+    setPastePadOpen(false);
+    return true;
+  }
+
+  async function pasteFromDevice() {
+    if (pending || fetchingUrl || kind === "audio") {
+      return;
+    }
+    setError("");
+    setPasting(true);
+    try {
+      const { files, text } = await filesFromClipboardApi();
+      const handled = await consumeClipboard(files, text, true);
+      if (!handled) {
+        setPastePadOpen(true);
+      }
+    } catch (cause) {
+      if (clipboardDenied(cause)) {
+        setPastePadOpen(true);
+        return;
+      }
+      setPastePadOpen(true);
+    } finally {
+      setPasting(false);
+    }
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -830,11 +847,18 @@ export function UploadPanel({
                     {kind === "image" ? "Resim yükle" : "Video yükle"}
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    {kind === "image"
-                      ? "seç, sürükle veya yapıştır"
-                      : admin
-                        ? "tek video · seç veya yapıştır"
-                        : `tek video, en fazla ${formatMb(fileLimit(member, "video"))} MB`}
+                    <span className="sm:hidden">
+                      {kind === "image" || admin
+                        ? "seç veya Yapıştır düğmesine dokun"
+                        : `seç veya Yapıştır · en fazla ${formatMb(fileLimit(member, "video"))} MB`}
+                    </span>
+                    <span className="hidden sm:inline">
+                      {kind === "image"
+                        ? "seç, sürükle veya yapıştır"
+                        : admin
+                          ? "tek video · seç veya yapıştır"
+                          : `tek video, en fazla ${formatMb(fileLimit(member, "video"))} MB`}
+                    </span>
                   </p>
                 </>
               ) : (
@@ -854,18 +878,32 @@ export function UploadPanel({
         )}
 
         {kind !== "audio" ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => setLinkOpen(true)}
-            className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl border px-4 text-sm font-medium disabled:opacity-60 ${
-              isImage
-                ? "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300 dark:hover:bg-violet-950/70"
-                : "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 dark:border-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300 dark:hover:bg-fuchsia-950/70"
-            }`}
-          >
-            Linkten ekle
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={pending || fetchingUrl || pasting}
+              onClick={() => void pasteFromDevice()}
+              className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl border px-4 text-sm font-medium disabled:opacity-60 ${
+                isImage
+                  ? "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300 dark:hover:bg-violet-950/70"
+                  : "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 dark:border-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300 dark:hover:bg-fuchsia-950/70"
+              }`}
+            >
+              {pasting ? "Yapıştırılıyor…" : "Yapıştır"}
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setLinkOpen(true)}
+              className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl border px-4 text-sm font-medium disabled:opacity-60 ${
+                isImage
+                  ? "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100 dark:border-violet-800 dark:bg-violet-950/40 dark:text-violet-300 dark:hover:bg-violet-950/70"
+                  : "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700 hover:bg-fuchsia-100 dark:border-fuchsia-800 dark:bg-fuchsia-950/40 dark:text-fuchsia-300 dark:hover:bg-fuchsia-950/70"
+              }`}
+            >
+              Linkten ekle
+            </button>
+          </div>
         ) : null}
 
         {items.length > 0 ? (
@@ -1025,6 +1063,12 @@ export function UploadPanel({
           resumeRef.current = null;
           xhrRef.current?.abort();
         }}
+      />
+      <PasteCatchModal
+        open={pastePadOpen}
+        kind={kind === "video" ? "video" : "image"}
+        onClose={() => setPastePadOpen(false)}
+        onClipboard={(files, text) => consumeClipboard(files, text, true)}
       />
       <LinkAddModal
         open={linkOpen}
