@@ -5,7 +5,7 @@ import { account, albums, posts, session, user } from "@/db/schema";
 import { isAdminEmail } from "@/lib/admin";
 import { purgePost } from "@/lib/posts";
 import { deleteFromR2, isR2Configured } from "@/lib/r2";
-import { INTERNAL_EMAIL_DOMAIN, isValidUsername, loginToEmail, normalizeUsername } from "@/lib/username";
+import { INTERNAL_EMAIL_DOMAIN, displayName, isValidUsername, loginToEmail, normalizeUsername } from "@/lib/username";
 
 export type AdminUserRow = {
   id: string;
@@ -42,7 +42,7 @@ export async function listAdminUsers(): Promise<AdminUserRow[]> {
     const stat = byUser.get(row.id);
     return {
       id: row.id,
-      name: row.name,
+      name: displayName(row.name),
       email: row.email,
       image: row.image,
       createdAt: iso(row.createdAt),

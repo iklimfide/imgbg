@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/session";
 import { loginToEmail } from "@/lib/username";
 
-const BUILTIN_ADMINS = ["arifguvenc2005@gmail.com", "perlamare"];
+const BUILTIN_ADMINS = ["perlamare"];
 
 export function isAdminEmail(email?: string | null) {
   if (!email) {

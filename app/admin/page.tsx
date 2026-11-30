@@ -9,6 +9,7 @@ import { getSession } from "@/lib/session";
 import { publicMediaUrl, publicThumbUrl } from "@/lib/r2";
 import { getSiteUrl, shareUrl } from "@/lib/site";
 import { parseTags, uniqueTags } from "@/lib/tags";
+import { displayName } from "@/lib/username";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function AdminPage() {
   function holderLabel(name: string | null, userId: string | null) {
     const trimmed = name?.trim();
     if (trimmed) {
-      return trimmed;
+      return displayName(trimmed);
     }
     return userId ? "Üye" : "Misafir";
   }
@@ -58,7 +59,7 @@ export default async function AdminPage() {
     const live = group.filter((item) => !item.post.deletedAt);
     const source = (live[0] ?? group[0]).post;
     const holders: { id: string; name: string }[] = [];
-    for (const item of live) {
+    for (const item of live.length ? live : group) {
       const id = item.post.userId ?? "guest";
       const name = holderLabel(item.ownerName, item.post.userId);
       if (!holders.some((holder) => holder.id === id)) {
@@ -78,7 +79,11 @@ export default async function AdminPage() {
       mime: source.mime,
       size: source.size,
       originalName: source.originalName,
-      ownerName: holders.length ? holders.map((holder) => holder.name).join(", ") : "—",
+      ownerName: holders.length
+        ? holders.map((holder) => holder.name).join(", ")
+        : source.userId
+          ? "Üye"
+          : "Misafir",
       passwordHash: source.passwordHash,
       deletedAt: live.length ? null : iso(source.deletedAt),
       hiddenAt: allHidden ? iso(source.hiddenAt) : null,

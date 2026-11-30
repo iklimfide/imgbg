@@ -1,7 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/AuthForm";
+import { NO_INDEX } from "@/lib/seo";
 import { getSession } from "@/lib/session";
+
+export const metadata: Metadata = {
+  title: "Kayıt ol",
+  description: "Ücretsiz imgBG.net hesabı oluştur; kalıcı arşiv ve daha fazla alan.",
+  robots: NO_INDEX,
+  alternates: { canonical: "/kayit" },
+};
 
 export default async function KayitPage() {
   const session = await getSession();

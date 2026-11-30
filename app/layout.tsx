@@ -4,7 +4,7 @@ import { Outfit } from "next/font/google";
 import { Header } from "@/components/Header";
 import { MediaCacheWorker } from "@/components/MediaCacheWorker";
 import { MobilePreview } from "@/components/MobilePreview";
-import { SITE_NAME } from "@/lib/site";
+import { siteMetadata } from "@/lib/seo";
 import "./globals.css";
 
 const sans = Outfit({
@@ -14,11 +14,7 @@ const sans = Outfit({
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: SITE_NAME,
-  applicationName: SITE_NAME,
-  description: "Resim, video ve ses yükle, kısa linkle paylaş.",
-};
+export const metadata: Metadata = siteMetadata();
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const theme = (await cookies()).get("theme")?.value;

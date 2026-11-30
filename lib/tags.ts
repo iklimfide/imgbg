@@ -2,19 +2,24 @@ export const MAX_TAGS = 12;
 export const MAX_TAG_LEN = 24;
 export const UNTAGGED = "__untagged__";
 
+export function displayTag(value: string) {
+  const raw = value.trim();
+  if (!raw) {
+    return raw;
+  }
+  return raw.charAt(0).toLocaleUpperCase("tr") + raw.slice(1);
+}
+
 export function toggleTagFilter(current: string[], tag: string | null) {
   if (!tag) {
     return [];
   }
-  if (tag === UNTAGGED) {
-    return current.includes(UNTAGGED) ? [] : [UNTAGGED];
-  }
   const key = tag.toLocaleLowerCase("tr");
-  const withoutNone = current.filter((item) => item !== UNTAGGED);
-  if (withoutNone.some((item) => item.toLocaleLowerCase("tr") === key)) {
-    return withoutNone.filter((item) => item.toLocaleLowerCase("tr") !== key);
+  const selected = current[0];
+  if (selected && (selected === tag || selected.toLocaleLowerCase("tr") === key)) {
+    return [];
   }
-  return [...withoutNone, tag];
+  return [tag];
 }
 
 export function matchesTagFilter(tags: string[], filter: string | string[] | null) {
@@ -59,7 +64,7 @@ export function cleanTags(input: unknown): string[] {
       continue;
     }
     seen.add(key);
-    tags.push(value);
+    tags.push(displayTag(value));
     if (tags.length >= MAX_TAGS) {
       break;
     }
@@ -90,7 +95,7 @@ export function uniqueTags(posts: { tags: string[] }[]) {
     for (const tag of post.tags) {
       const key = tag.toLocaleLowerCase("tr");
       if (!map.has(key)) {
-        map.set(key, tag);
+        map.set(key, displayTag(tag));
       }
     }
   }

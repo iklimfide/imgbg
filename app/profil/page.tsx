@@ -9,6 +9,7 @@ import { getSession } from "@/lib/session";
 import { publicMediaUrl, publicThumbUrl } from "@/lib/r2";
 import { getSiteUrl, shareUrl } from "@/lib/site";
 import { parseTags } from "@/lib/tags";
+import { displayName } from "@/lib/username";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function GaleriPage() {
   return (
     <ProfileUploads
       posts={cards}
-      ownerName={session.user.name}
+      ownerName={displayName(session.user.name)}
       quota={`${formatMb(used)} / ${formatMb(MEMBER_STORAGE_MAX_BYTES)}`}
     />
   );

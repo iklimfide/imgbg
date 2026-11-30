@@ -12,6 +12,7 @@ import { ModalCloseButton } from "@/components/ModalCloseButton";
 import { TagChips } from "@/components/TagEditor";
 import { prefetchMedia } from "@/lib/media-cache";
 import { cleanTags, matchesTagFilter, toggleTagFilter, uniqueTags, withoutTags } from "@/lib/tags";
+import { nameColorClass } from "@/lib/username";
 
 export type AdminPostCard = {
   id: string;
@@ -157,7 +158,11 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
         owner:
           post.holders.length > 0
             ? post.holders.map((holder) => holder.name).join(", ")
-            : "—",
+            : post.ownerName && post.ownerName !== "—"
+              ? post.ownerName
+              : post.userId
+                ? "Üye"
+                : "Misafir",
       })),
     [filtered],
   );
@@ -517,12 +522,23 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
           >
             <ModalCloseButton onClick={() => setOpen(null)} />
             <div className="max-h-[92vh] overflow-y-auto p-4 pr-16 sm:p-6 sm:pr-20">
-              <p className="mb-3 text-sm text-slate-500">
+              <p className="mb-3 text-sm font-medium">
                 {open.holders.length > 0
-                  ? open.holders.map((holder) => holder.name).join(", ")
-                  : open.ownerName && open.ownerName !== "—"
-                    ? open.ownerName
-                    : "Galeride yok"}
+                  ? open.holders.map((holder, index) => (
+                      <span key={holder.id}>
+                        {index > 0 ? <span className="text-slate-400">, </span> : null}
+                        <span className={nameColorClass(holder.id)}>{holder.name}</span>
+                      </span>
+                    ))
+                  : (
+                    <span className={nameColorClass(open.userId ?? "guest")}>
+                      {open.ownerName && open.ownerName !== "—"
+                        ? open.ownerName
+                        : open.userId
+                          ? "Üye"
+                          : "Misafir"}
+                    </span>
+                  )}
               </p>
               <MediaPreview type={open.type} src={open.src} />
               <MediaEditPanel

@@ -1,7 +1,16 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthForm } from "@/components/AuthForm";
+import { NO_INDEX } from "@/lib/seo";
 import { getSession } from "@/lib/session";
+
+export const metadata: Metadata = {
+  title: "Giriş",
+  description: "imgBG.net hesabına giriş yap.",
+  robots: NO_INDEX,
+  alternates: { canonical: "/giris" },
+};
 
 export default async function GirisPage() {
   const session = await getSession();

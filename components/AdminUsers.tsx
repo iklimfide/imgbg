@@ -7,6 +7,7 @@ import { PasswordInput } from "@/components/PasswordInput";
 import { formatBytes, formatWhen } from "@/components/GalleryTile";
 import { ModalCloseButton } from "@/components/ModalCloseButton";
 import type { AdminUserRow } from "@/lib/users-admin";
+import { nameColorClass } from "@/lib/username";
 
 export function AdminUsers({ users, selfId }: { users: AdminUserRow[]; selfId: string }) {
   const router = useRouter();
@@ -103,7 +104,7 @@ export function AdminUsers({ users, selfId }: { users: AdminUserRow[]; selfId: s
           >
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-slate-800 dark:text-slate-100">
-                {row.name}
+                <span className={nameColorClass(row.id)}>{row.name}</span>
                 {row.admin ? (
                   <span className="ml-2 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 dark:bg-violet-950/50 dark:text-violet-200">
                     Master

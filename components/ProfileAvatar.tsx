@@ -21,7 +21,7 @@ export function ProfileAvatar({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const box = size === "lg" ? "h-24 w-24" : "h-10 w-10";
-  const letter = name.trim().slice(0, 1).toUpperCase() || "?";
+  const letter = name.trim().slice(0, 1).toLocaleUpperCase("tr") || "?";
 
   async function onFile(list: FileList | null) {
     const file = list?.[0];

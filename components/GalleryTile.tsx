@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { remainingLabel } from "@/components/MediaStatusBadges";
 import { CopyButton } from "@/components/CopyLink";
 import { markMediaShown, mediaWasShown, objectUrlFromCache, prefetchMedia, warmMedia } from "@/lib/media-cache";
+import { nameColorClass } from "@/lib/username";
 import { posterFromVideoUrl } from "@/lib/video-poster";
 
 export function formatBytes(bytes: number) {
@@ -222,6 +223,7 @@ export type GalleryListItem = {
   views?: number;
   tags: string[];
   owner?: string;
+  holders?: { id: string; name: string }[];
 };
 
 export type GallerySortKey = "date" | "name" | "views" | "type" | "size";
@@ -361,7 +363,20 @@ const GalleryCard = memo(function GalleryCard({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-500">
             <span>{statusText(post)}</span>
             {post.passwordHash ? <span className="text-xs text-violet-600">Şifreli</span> : null}
-            {showOwner ? <span className="text-slate-700 dark:text-slate-200">{post.owner ?? "Misafir"}</span> : null}
+            {showOwner ? (
+              <span className="font-medium">
+                {post.holders && post.holders.length > 0
+                  ? post.holders.map((holder, index) => (
+                      <span key={holder.id}>
+                        {index > 0 ? <span className="text-slate-400">, </span> : null}
+                        <span className={nameColorClass(holder.id)}>{holder.name}</span>
+                      </span>
+                    ))
+                  : (
+                    <span className={nameColorClass(post.owner ?? "Misafir")}>{post.owner ?? "Misafir"}</span>
+                  )}
+              </span>
+            ) : null}
             <span>{typeLabel(post.type)}</span>
             <span>{formatBytes(post.size)}</span>
             {showViews ? <span>{post.views ?? 0} görüntü</span> : null}

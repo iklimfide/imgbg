@@ -8,6 +8,7 @@ import { isAdminEmail } from "@/lib/admin";
 import { getLivePost, getPost, incrementViews, isExpired } from "@/lib/posts";
 import { publicMediaUrl } from "@/lib/r2";
 import { getSession } from "@/lib/session";
+import { NO_INDEX } from "@/lib/seo";
 import { SITE_NAME, getSiteUrl, shareUrl } from "@/lib/site";
 import { hasUnlocked } from "@/lib/unlock";
 
@@ -29,41 +30,50 @@ export async function generateMetadata({
   const page = shareUrl(kod, site);
 
   if (!/^[a-z0-9]{8}$/.test(kod)) {
-    return { title: SITE_NAME };
+    return { title: { absolute: SITE_NAME }, robots: NO_INDEX };
   }
 
   const post = await getLivePost(kod);
   if (!post) {
-    return { title: SITE_NAME, openGraph: { url: page, images: [{ url: logo }] } };
+    return {
+      title: { absolute: `Süre doldu · ${SITE_NAME}` },
+      description: "Bu medyanın süresi dolmuş. Lütfen link sahibi ile iletişime geçiniz.",
+      robots: NO_INDEX,
+      openGraph: { url: page, images: [{ url: logo, alt: SITE_NAME }] },
+    };
   }
 
   if (post.passwordHash) {
-    const title = `${SITE_NAME} · Şifreli paylaşım`;
+    const title = `Şifreli paylaşım · ${SITE_NAME}`;
     const description = "Bu içerik şifre ile korunuyor.";
     return {
-      title,
+      title: { absolute: title },
       description,
-      openGraph: { title, description, url: page, siteName: SITE_NAME, type: "website", images: [{ url: logo }] },
+      robots: NO_INDEX,
+      alternates: { canonical: page },
+      openGraph: { title, description, url: page, siteName: SITE_NAME, type: "website", images: [{ url: logo, alt: SITE_NAME }] },
       twitter: { card: "summary", title, description, images: [logo] },
     };
   }
 
   const kindLabel = post.type === "video" ? "Video" : post.type === "audio" ? "Ses kaydı" : "Resim";
   const title = `${kindLabel} · ${SITE_NAME}`;
-  const description = `${SITE_NAME} üzerinde paylaşıldı.`;
+  const description = `${kindLabel} ${SITE_NAME} üzerinde paylaşıldı.`;
   const file = absoluteUrl(publicMediaUrl(post.id, post.r2Key, false));
   const image = post.type === "image" ? file : logo;
 
   return {
-    title,
+    title: { absolute: title },
     description,
+    robots: NO_INDEX,
+    alternates: { canonical: page },
     openGraph: {
       title,
       description,
       url: page,
       siteName: SITE_NAME,
       type: post.type === "video" ? "video.other" : "website",
-      images: [{ url: image }],
+      images: [{ url: image, alt: title }],
       ...(post.type === "video" ? { videos: [{ url: file, type: post.mime }] } : {}),
     },
     twitter: {

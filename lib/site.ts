@@ -1,4 +1,7 @@
 export const SITE_NAME = "imgBG.net";
+export const SITE_TITLE = `${SITE_NAME} — Resim, video ve ses yükle, kısa linkle paylaş`;
+export const SITE_DESCRIPTION =
+  "Üye olmadan resim, video ve ses yükle; kısa linkle paylaş. Ücretsiz görsel barındırma, şifreli paylaşım ve süre seçimi.";
 export const MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export function getSiteUrl() {

@@ -60,11 +60,19 @@ html.mobile-preview body {
   background: #020617;
 }
 
+.guest-bar-label {
+  display: none;
+}
+
 @media (min-width: 640px) {
   .gallery-toolbar {
     top: 4rem;
     margin-inline: -1.5rem;
     padding-inline: 1.5rem;
+  }
+
+  html:not(.mobile-preview) .guest-bar-label {
+    display: inline;
   }
 }
 
