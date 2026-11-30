@@ -1068,7 +1068,9 @@ export function UploadPanel({
         open={pastePadOpen}
         kind={kind === "video" ? "video" : "image"}
         onClose={() => setPastePadOpen(false)}
-        onClipboard={(files, text) => consumeClipboard(files, text, true)}
+        onClipboard={async (files, text) => {
+          await consumeClipboard(files, text, true);
+        }}
       />
       <LinkAddModal
         open={linkOpen}

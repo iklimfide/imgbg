@@ -106,7 +106,8 @@ export function PasteCatchModal({
             })();
           }}
           onBeforeInput={(event) => {
-            if (!event.inputType.startsWith("insertFromPaste") && event.inputType !== "insertFromDrop") {
+            const inputType = (event.nativeEvent as InputEvent).inputType;
+            if (!inputType.startsWith("insertFromPaste") && inputType !== "insertFromDrop") {
               event.preventDefault();
             }
           }}
