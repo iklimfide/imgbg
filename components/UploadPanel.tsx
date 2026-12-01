@@ -13,13 +13,13 @@ import { clipboardDenied, filesFromClipboard, filesFromClipboardApi } from "@/li
 import { parseHttpUrls } from "@/lib/http-urls";
 import { fileLimit, formatMb, ttlOptionsFor } from "@/lib/quota";
 import { normalizeHttpUrl, readSeenLinks, rememberSeenLinks } from "@/lib/seen-links";
-import { detectPrivateMode } from "@/lib/private-mode";
-import { MEDIA_CACHE_CONTROL, type MediaKind } from "@/lib/site";
+import { shouldUseOriginPut } from "@/lib/private-mode";
+import { MEDIA_CACHE_CONTROL, mimeFromFileName, type MediaKind } from "@/lib/site";
 import { posterFromVideoFile } from "@/lib/video-poster";
 
 const ACCEPT: Record<MediaKind, string> = {
-  image: "image/jpeg,image/png,image/webp,image/gif",
-  video: "video/mp4,video/webm",
+  image: "image/*,image/jpeg,image/png,image/webp,image/gif",
+  video: "video/mp4,video/webm,video/*",
   audio: "audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/webm,audio/mp4,audio/aac,audio/x-m4a,audio/flac,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm",
 };
 
@@ -442,9 +442,9 @@ export function UploadPanel({
   const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
 
   useEffect(() => {
-    void detectPrivateMode().then((privateMode) => {
-      privatePutRef.current = privateMode;
-      if (privateMode) {
+    void shouldUseOriginPut().then((originOnly) => {
+      privatePutRef.current = originOnly;
+      if (originOnly) {
         originPutRef.current = true;
       }
     });
@@ -516,18 +516,39 @@ export function UploadPanel({
     setTtl(readSavedTtl(next, member));
   }
 
+  function withMime(file: File) {
+    if (file.type) {
+      return file;
+    }
+    const mime = mimeFromFileName(file.name) || (kind === "image" ? "image/jpeg" : "");
+    if (!mime) {
+      return file;
+    }
+    return new File([file], file.name, { type: mime, lastModified: file.lastModified });
+  }
+
   function addFiles(list: FileList | File[], sourceUrl?: string) {
     const limit = fileLimit(member, kind, admin);
-    const incoming = Array.from(list).filter((file) => {
+    const picked = Array.from(list);
+    if (picked.some((file) => file.size < 1)) {
+      setError("Dosya okunamadı. Gizli sekmede galeri izni kapalı olabilir; normal sekmede dene.");
+      return;
+    }
+    const incoming = picked.filter((file) => {
       const type = file.type;
+      const name = file.name;
       if (kind === "image") {
-        return type.startsWith("image/");
+        return type.startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(name) || !type;
       }
       if (kind === "video") {
-        return type.startsWith("video/");
+        return type.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(name);
       }
-      return type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|m4a|aac|flac|webm)$/i.test(file.name);
-    });
+      return type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|m4a|aac|flac|webm)$/i.test(name);
+    }).map(withMime);
+    if (incoming.length === 0 && picked.length > 0) {
+      setError("Bu dosya türü uygun değil. JPEG veya PNG dene.");
+      return;
+    }
     if (Number.isFinite(limit) && incoming.some((file) => file.size > limit)) {
       setError(`Dosya boyutunuz çok büyük. İzin verilen ${formatMb(limit)}MB`);
       return;
