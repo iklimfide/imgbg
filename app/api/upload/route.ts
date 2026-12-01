@@ -14,7 +14,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getSession } from "@/lib/session";
 import { createShortCode } from "@/lib/short-code";
 import { ALLOWED_TYPES, mimeFromFileName, parseMediaKind } from "@/lib/site";
-import { makeDeleteToken } from "@/lib/unlock";
+import { makeDeleteToken, makePutToken } from "@/lib/unlock";
 
 export const maxDuration = 60;
 
@@ -170,8 +170,24 @@ async function prepareUpload(body: PrepareBody, ctx: Ctx) {
     const r2Key = `uploads/${folder}/${kod}.${meta.ext}`;
     await ensureR2Cors();
     const putUrl = await signedPutUrl(r2Key, mimeHint);
-    const thumbPutUrl = meta.type === "video" ? await signedPutUrl(thumbR2Key(r2Key), "image/webp") : undefined;
-    return Response.json({ kod, r2Key, putUrl, thumbPutUrl, mime: mimeHint, ext: meta.ext });
+    const thumbKey = meta.type === "video" ? thumbR2Key(r2Key) : undefined;
+    const thumbPutUrl = thumbKey ? await signedPutUrl(thumbKey, "image/webp") : undefined;
+    const putToken = makePutToken({
+      kod,
+      r2Key,
+      mime: mimeHint,
+      maxBytes: Number.isFinite(maxBytes) ? maxBytes : 80 * 1024 * 1024,
+    });
+    return Response.json({
+      kod,
+      r2Key,
+      putUrl,
+      thumbR2Key: thumbKey,
+      thumbPutUrl,
+      putToken,
+      mime: mimeHint,
+      ext: meta.ext,
+    });
   } catch (cause) {
     return jsonError("PREPARE", failMessage(cause), 500);
   }

@@ -24,6 +24,8 @@ const ACCEPT: Record<MediaKind, string> = {
 
 const MAX_FILES = 400;
 const TTL_STORE = "imgbg-ttl";
+const PROXY_CHUNK = 3 * 1024 * 1024;
+const R2_STALL_MS = 8000;
 
 function defaultTtl(kind: MediaKind) {
   return kind === "image" ? "1mo" : "1d";
@@ -81,7 +83,16 @@ type UploadJson = {
   existing?: boolean;
   putUrl?: string;
   thumbPutUrl?: string;
+  thumbR2Key?: string;
+  r2Key?: string;
+  putToken?: string;
   mime?: string;
+};
+
+type OriginPut = {
+  kod: string;
+  r2Key: string;
+  putToken: string;
 };
 
 function htmlHint(status: number, text: string) {
@@ -168,41 +179,159 @@ async function postUpload<T extends UploadJson>(body: object, step: string) {
 
 function putWithXhr(
   url: string,
-  file: File,
+  file: Blob,
   contentType: string,
   onProgress: (loaded: number, total: number) => void,
   assignXhr: (xhr: XMLHttpRequest | null) => void,
+  opts?: { stallMs?: number; method?: string; failCode?: string },
 ) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     assignXhr(xhr);
-    xhr.open("PUT", url);
+    let progressed = false;
+    let stalled = false;
+    let stallTimer: number | null = null;
+    xhr.open(opts?.method ?? "PUT", url);
     xhr.setRequestHeader("Content-Type", contentType || "application/octet-stream");
     xhr.setRequestHeader("Cache-Control", MEDIA_CACHE_CONTROL);
+    if (opts?.stallMs) {
+      stallTimer = window.setTimeout(() => {
+        if (!progressed) {
+          stalled = true;
+          xhr.abort();
+        }
+      }, opts.stallMs);
+    }
     xhr.upload.onprogress = (event) => {
+      if (event.loaded > 0) {
+        progressed = true;
+        if (stallTimer != null) {
+          window.clearTimeout(stallTimer);
+          stallTimer = null;
+        }
+      }
       if (event.lengthComputable) {
         onProgress(event.loaded, event.total);
       }
     };
     xhr.onload = () => {
+      if (stallTimer != null) {
+        window.clearTimeout(stallTimer);
+      }
       assignXhr(null);
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve();
         return;
       }
       const hint = (xhr.responseText || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 120);
-      reject({ error: hint || "R2 yüklemesi başarısız.", code: "R2_PUT", status: xhr.status });
+      reject({
+        error: hint || "Yükleme başarısız.",
+        code: opts?.failCode ?? "R2_PUT",
+        status: xhr.status,
+      });
     };
     xhr.onerror = () => {
+      if (stallTimer != null) {
+        window.clearTimeout(stallTimer);
+      }
       assignXhr(null);
-      reject({ error: "R2 bağlantısı reddedildi (CORS).", code: "R2_CORS", status: 0 });
+      reject({
+        error: opts?.method === "POST" ? "Sunucu yüklemesi reddedildi." : "R2 bağlantısı reddedildi (CORS).",
+        code: opts?.failCode ?? "R2_CORS",
+        status: 0,
+      });
     };
     xhr.onabort = () => {
+      if (stallTimer != null) {
+        window.clearTimeout(stallTimer);
+      }
       assignXhr(null);
+      if (stalled) {
+        reject({ error: "R2 yanıt vermedi.", code: "R2_STALL", status: 0 });
+        return;
+      }
       reject({ error: "abort" });
     };
     xhr.send(file);
   });
+}
+
+function isUserAbort(cause: unknown) {
+  return Boolean(cause && typeof cause === "object" && "error" in cause && cause.error === "abort");
+}
+
+function isR2Blocked(cause: unknown) {
+  if (!cause || typeof cause !== "object") {
+    return false;
+  }
+  const row = cause as UploadJson;
+  if (row.code === "R2_CORS" || row.code === "R2_STALL") {
+    return true;
+  }
+  if (row.status === 0) {
+    return true;
+  }
+  return row.code === "R2_PUT" && (row.status === 403 || row.status === 451 || row.status === 502 || row.status === 503);
+}
+
+function originPutUrl(proxy: OriginPut, index: number, count: number) {
+  const query = new URLSearchParams({
+    kod: proxy.kod,
+    key: proxy.r2Key,
+    token: proxy.putToken,
+    index: String(index),
+    count: String(count),
+  });
+  return `/api/upload/bin?${query}`;
+}
+
+async function putViaOrigin(
+  proxy: OriginPut,
+  file: Blob,
+  contentType: string,
+  onProgress: (loaded: number, total: number) => void,
+  assignXhr: (xhr: XMLHttpRequest | null) => void,
+) {
+  const count = Math.max(1, Math.ceil(file.size / PROXY_CHUNK));
+  let sent = 0;
+  for (let index = 0; index < count; index += 1) {
+    const part = file.slice(index * PROXY_CHUNK, Math.min(file.size, (index + 1) * PROXY_CHUNK));
+    await putWithXhr(
+      originPutUrl(proxy, index, count),
+      part,
+      contentType,
+      (loaded) => onProgress(sent + loaded, file.size),
+      assignXhr,
+      { method: "POST", failCode: "PROXY_PUT" },
+    );
+    sent += part.size;
+  }
+}
+
+async function putObject(
+  putUrl: string | undefined,
+  file: Blob,
+  contentType: string,
+  onProgress: (loaded: number, total: number) => void,
+  assignXhr: (xhr: XMLHttpRequest | null) => void,
+  proxy: OriginPut | null,
+  preferOrigin: { current: boolean },
+) {
+  if (putUrl && !preferOrigin.current) {
+    try {
+      await putWithXhr(putUrl, file, contentType, onProgress, assignXhr, { stallMs: R2_STALL_MS });
+      return;
+    } catch (cause) {
+      if (isUserAbort(cause) || !isR2Blocked(cause)) {
+        throw cause;
+      }
+      preferOrigin.current = true;
+    }
+  }
+  if (!proxy) {
+    throw { error: "R2 bağlantısı reddedildi (CORS).", code: "R2_CORS", status: 0 };
+  }
+  await putViaOrigin(proxy, file, contentType, onProgress, assignXhr);
 }
 
 function formatSize(bytes: number) {
@@ -227,6 +356,7 @@ export function UploadPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<AudioRecorderHandle | null>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const originPutRef = useRef(false);
   const actionRef = useRef<"pause" | "cancel" | null>(null);
   const resumeRef = useRef<(() => void) | null>(null);
   const fetchActionRef = useRef<"pause" | "cancel" | null>(null);
@@ -596,6 +726,7 @@ export function UploadPanel({
     setPending(true);
     setPaused(false);
     actionRef.current = null;
+    originPutRef.current = false;
     const queue = [...items];
     const batch = queue.reduce((sum, item) => sum + item.file.size, 0);
     setBatchTotal(batch);
@@ -646,24 +777,32 @@ export function UploadPanel({
           continue;
         }
 
-        if (!prepared.putUrl || !prepared.kod) {
+        if (!prepared.kod || (!prepared.putUrl && !prepared.putToken)) {
           throw { error: prepared.error ?? "yüklenemedi" };
         }
 
         const mime = prepared.mime || item.file.type || "application/octet-stream";
-        if (kind === "video" && prepared.thumbPutUrl) {
+        const proxy =
+          prepared.putToken && prepared.r2Key
+            ? { kod: prepared.kod, r2Key: prepared.r2Key, putToken: prepared.putToken }
+            : null;
+        if (kind === "video" && (prepared.thumbPutUrl || prepared.thumbR2Key)) {
           const poster = await posterFromVideoFile(item.file).catch(() => null);
           if (poster) {
-            await putWithXhr(
+            const thumbProxy =
+              proxy && prepared.thumbR2Key ? { ...proxy, r2Key: prepared.thumbR2Key } : null;
+            await putObject(
               prepared.thumbPutUrl,
               new File([poster], "thumb.webp", { type: "image/webp" }),
               "image/webp",
               () => undefined,
               () => undefined,
+              thumbProxy,
+              originPutRef,
             ).catch(() => undefined);
           }
         }
-        await putWithXhr(
+        await putObject(
           prepared.putUrl,
           item.file,
           mime,
@@ -674,6 +813,8 @@ export function UploadPanel({
           (xhr) => {
             xhrRef.current = xhr;
           },
+          proxy,
+          originPutRef,
         );
 
         const json = await postUpload<UploadJson>(

@@ -189,6 +189,39 @@ export function thumbR2Key(r2Key: string) {
   return `${base}.thumb.webp`;
 }
 
+export function putPartKey(kod: string, index: number) {
+  return `tmp/put/${kod}/${String(index).padStart(4, "0")}`;
+}
+
+export async function assemblePutParts(
+  kod: string,
+  count: number,
+  finalKey: string,
+  contentType: string,
+  maxBytes: number,
+) {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for (let i = 0; i < count; i += 1) {
+    const buf = await bufferFromR2(putPartKey(kod, i));
+    if (!buf) {
+      throw new Error("Yükleme parçası eksik.");
+    }
+    total += buf.length;
+    chunks.push(buf);
+  }
+  if (total > maxBytes) {
+    await Promise.all(
+      Array.from({ length: count }, (_, i) => deleteFromR2(putPartKey(kod, i)).catch(() => undefined)),
+    );
+    throw new Error("Dosya çok büyük.");
+  }
+  await uploadToR2(finalKey, Buffer.concat(chunks, total), contentType);
+  await Promise.all(
+    Array.from({ length: count }, (_, i) => deleteFromR2(putPartKey(kod, i)).catch(() => undefined)),
+  );
+}
+
 export function publicThumbUrl(kod: string, r2Key: string, protectedShare = false) {
   if (protectedShare) {
     return `/api/thumb/${kod}`;

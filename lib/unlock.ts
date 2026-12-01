@@ -43,3 +43,46 @@ export function isDeleteTokenValid(kod: string, token: string | undefined) {
   }
   return token === makeDeleteToken(kod);
 }
+
+type PutGrant = {
+  kod: string;
+  r2Key: string;
+  mime: string;
+  maxBytes: number;
+  exp: number;
+};
+
+export function makePutToken(input: Omit<PutGrant, "exp">) {
+  const exp = Date.now() + 15 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({ ...input, exp }), "utf8").toString("base64url");
+  const sig = createHmac("sha256", secret()).update(`put:${payload}`).digest("hex");
+  return `${payload}.${sig}`;
+}
+
+export function readPutToken(token: string | undefined): PutGrant | null {
+  if (!token) {
+    return null;
+  }
+  const dot = token.indexOf(".");
+  if (dot < 1) {
+    return null;
+  }
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  const expected = createHmac("sha256", secret()).update(`put:${payload}`).digest("hex");
+  if (!sig || sig !== expected) {
+    return null;
+  }
+  try {
+    const grant = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as PutGrant;
+    if (!grant?.kod || !grant.r2Key || !grant.mime || !grant.exp || Date.now() > grant.exp) {
+      return null;
+    }
+    if (!Number.isFinite(grant.maxBytes) || grant.maxBytes < 1) {
+      return null;
+    }
+    return grant;
+  } catch {
+    return null;
+  }
+}
