@@ -13,6 +13,7 @@ import { clipboardDenied, filesFromClipboard, filesFromClipboardApi } from "@/li
 import { parseHttpUrls } from "@/lib/http-urls";
 import { fileLimit, formatMb, ttlOptionsFor } from "@/lib/quota";
 import { normalizeHttpUrl, readSeenLinks, rememberSeenLinks } from "@/lib/seen-links";
+import { detectPrivateMode } from "@/lib/private-mode";
 import { MEDIA_CACHE_CONTROL, type MediaKind } from "@/lib/site";
 import { posterFromVideoFile } from "@/lib/video-poster";
 
@@ -194,7 +195,9 @@ function putWithXhr(
     let stallTimer: number | null = null;
     xhr.open(opts?.method ?? "PUT", url);
     xhr.setRequestHeader("Content-Type", contentType || "application/octet-stream");
-    xhr.setRequestHeader("Cache-Control", MEDIA_CACHE_CONTROL);
+    if (opts?.method !== "POST") {
+      xhr.setRequestHeader("Cache-Control", MEDIA_CACHE_CONTROL);
+    }
     if (opts?.stallMs) {
       stallTimer = window.setTimeout(() => {
         if (!progressed) {
@@ -405,6 +408,7 @@ export function UploadPanel({
   const audioRef = useRef<AudioRecorderHandle | null>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const originPutRef = useRef(false);
+  const privatePutRef = useRef(false);
   const actionRef = useRef<"pause" | "cancel" | null>(null);
   const resumeRef = useRef<(() => void) | null>(null);
   const fetchActionRef = useRef<"pause" | "cancel" | null>(null);
@@ -436,6 +440,15 @@ export function UploadPanel({
 
   const isImage = kind === "image";
   const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+
+  useEffect(() => {
+    void detectPrivateMode().then((privateMode) => {
+      privatePutRef.current = privateMode;
+      if (privateMode) {
+        originPutRef.current = true;
+      }
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -775,7 +788,7 @@ export function UploadPanel({
     setPending(true);
     setPaused(false);
     actionRef.current = null;
-    originPutRef.current = false;
+    originPutRef.current = privatePutRef.current;
     const queue = [...items];
     const batch = queue.reduce((sum, item) => sum + item.file.size, 0);
     setBatchTotal(batch);

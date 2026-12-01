@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);
   const value = dark ? "dark" : "light";
-  localStorage.setItem("theme", value);
+  try {
+    localStorage.setItem("theme", value);
+  } catch {
+    /* gizli sekme */
+  }
   document.cookie = `theme=${value}; path=/; max-age=31536000; samesite=lax`;
 }
 
@@ -13,7 +17,12 @@ export function ThemeToggle() {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("theme") === "dark";
+    let stored = false;
+    try {
+      stored = localStorage.getItem("theme") === "dark";
+    } catch {
+      stored = false;
+    }
     applyTheme(stored);
     setDark(stored);
   }, []);

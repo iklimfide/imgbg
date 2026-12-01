@@ -1,4 +1,4 @@
-const STORE = "imgbg-media-v1";
+const STORE = "imgbg-media-v2";
 
 function isMediaRequest(request) {
   if (request.method !== "GET") {
@@ -8,10 +8,13 @@ function isMediaRequest(request) {
   if (url.pathname.startsWith("/_next/")) {
     return false;
   }
-  if (url.pathname.startsWith("/api/media/") || url.pathname.startsWith("/api/thumb/")) {
+  if (url.pathname.startsWith("/api/media/")) {
+    return false;
+  }
+  if (url.pathname.startsWith("/api/thumb/")) {
     return true;
   }
-  if (url.hostname === "cdn.imgbg.net" || url.hostname.endsWith(".r2.dev") || url.hostname.includes("r2.cloudflarestorage.com")) {
+  if (url.hostname === "cdn.imgbg.net" || url.hostname.endsWith(".r2.dev")) {
     return true;
   }
   if (request.destination === "image" || request.destination === "video") {
@@ -39,7 +42,11 @@ self.addEventListener("fetch", (event) => {
         return cached;
       }
       const response = await fetch(event.request);
-      if (response && (response.ok || response.type === "opaque")) {
+      const cacheable =
+        response &&
+        (response.ok || response.type === "opaque") &&
+        !/no-store|no-cache/i.test(response.headers.get("Cache-Control") ?? "");
+      if (cacheable) {
         cache.put(event.request, response.clone()).catch(() => undefined);
       }
       return response;
