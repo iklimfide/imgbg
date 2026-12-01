@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { ModalCloseButton } from "@/components/ModalCloseButton";
 import { BulkShareCodes, ShareCodes } from "@/components/ShareCodes";
@@ -19,12 +20,14 @@ export function ShareSuccessModal({
   open,
   items,
   note,
+  galleryHref,
   onClose,
   onDeleted,
 }: {
   open: boolean;
   items: ShareResult[];
   note: string;
+  galleryHref?: string;
   onClose: () => void;
   onDeleted: (kod: string) => void;
 }) {
@@ -91,7 +94,19 @@ export function ShareSuccessModal({
           <p id="share-modal-title" className="text-lg font-semibold text-slate-900 dark:text-white">
             {items.length === 0 ? "Tümü silindi" : "Paylaşım hazır"}
           </p>
-          {note && items.length > 0 ? <p className="mt-1 text-sm text-slate-500">{note}</p> : null}
+          {note && items.length > 0 ? (
+            <p className="mt-1 text-sm text-slate-500">
+              {note}
+              {galleryHref ? (
+                <>
+                  {" "}
+                  <Link href={galleryHref} className="font-medium text-cyan-700 underline dark:text-cyan-400">
+                    Galeriye git
+                  </Link>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </div>
 
         {items.length === 0 ? (

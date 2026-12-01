@@ -86,7 +86,7 @@ function existingResponse(row: Post) {
     mime: row.mime,
     protected: Boolean(row.passwordHash),
     permanent: !row.expiresAt,
-    ttlLabel: "Zaten yüklü.",
+    ttlLabel: "Dosya zaten yüklü. Galerine bakabilirsin.",
   });
 }
 
@@ -123,16 +123,17 @@ export async function POST(request: NextRequest) {
     if (body.step === "complete") {
       return await completeUpload(body, ctx);
     }
-    const existing = await findExistingUpload({
-      userId: ctx.user?.id,
-      guestKey: ctx.guestKey,
-      name: fileBaseName(String(body.name ?? "")),
-      size: Number(body.size ?? 0),
-      kind: parseMediaKind(body.kind ?? "image"),
-    });
-    if (existing) {
-      await persistGeo(existing.id, ctx).catch(() => undefined);
-      return existingResponse(existing);
+    if (ctx.user?.id) {
+      const existing = await findExistingUpload({
+        userId: ctx.user.id,
+        name: fileBaseName(String(body.name ?? "")),
+        size: Number(body.size ?? 0),
+        kind: parseMediaKind(body.kind ?? "image"),
+      });
+      if (existing) {
+        await persistGeo(existing.id, ctx).catch(() => undefined);
+        return existingResponse(existing);
+      }
     }
     const limitKey = isMember ? `upload:user:${user!.id}` : `upload:guest:${guestKey}`;
     if (!isAdmin && !rateLimit(limitKey, isMember ? 1000 : 25, 10 * 60 * 1000)) {
@@ -168,7 +169,7 @@ async function prepareUpload(body: PrepareBody, ctx: Ctx) {
     const kod = await createShortCode();
     const folder = ctx.isMember ? ctx.user!.id : `guest/${ctx.guestKey}`;
     const r2Key = `uploads/${folder}/${kod}.${meta.ext}`;
-    await ensureR2Cors();
+    void ensureR2Cors();
     const putUrl = await signedPutUrl(r2Key, mimeHint);
     const thumbKey = meta.type === "video" ? thumbR2Key(r2Key) : undefined;
     const thumbPutUrl = thumbKey ? await signedPutUrl(thumbKey, "image/webp") : undefined;
@@ -250,7 +251,7 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
     await persistGeo(kod, ctx);
 
     if (meta.type === "image" && !viewOnce) {
-      await ensureThumb(r2Key).catch(() => undefined);
+      void ensureThumb(r2Key).catch(() => undefined);
     }
 
     return Response.json({

@@ -47,13 +47,14 @@ export async function POST(request: Request) {
       return await fileResponse(file, kind, user?.id, guestKey);
     }
     const inspected = await inspectRemoteMedia(url, maxBytes);
-    const existing = await findExistingUpload({
-      userId: user?.id,
-      guestKey,
-      name: inspected.name,
-      size: inspected.buf?.length,
-      kind,
-    });
+    const existing = user?.id
+      ? await findExistingUpload({
+          userId: user.id,
+          name: inspected.name,
+          size: inspected.buf?.length,
+          kind,
+        })
+      : null;
     if (existing) {
       return Response.json({ skipped: true, name: inspected.name, kod: existing.id });
     }
@@ -157,13 +158,14 @@ async function fileResponse(
     );
   }
   const name = filenameFromUrl(file.url, file.mime);
-  const existing = await findExistingUpload({
-    userId,
-    guestKey,
-    name,
-    size: file.buf.length,
-    kind,
-  });
+  const existing = userId
+    ? await findExistingUpload({
+        userId,
+        name,
+        size: file.buf.length,
+        kind,
+      })
+    : null;
   if (existing) {
     return Response.json({ skipped: true, name, kod: existing.id });
   }

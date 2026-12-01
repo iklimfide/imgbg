@@ -1,6 +1,6 @@
 import { isAdminEmail } from "@/lib/admin";
 import { getPost, isPubliclyVisible, isViewOnce } from "@/lib/posts";
-import { getFromR2, headFromR2, isR2Configured, publicMediaUrl, signedGetUrl, thumbR2Key } from "@/lib/r2";
+import { bufferFromR2, getFromR2, headFromR2, isR2Configured, publicMediaUrl, signedGetUrl, thumbR2Key } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 import { saveThumbBytes } from "@/lib/thumb";
 import { hasUnlocked } from "@/lib/unlock";
@@ -67,7 +67,14 @@ export async function GET(
     const key = thumbR2Key(post.r2Key);
     const existing = await headFromR2(key);
     if (!existing || existing.size < 1) {
-      return new Response("Yok", { status: 404 });
+      if (post.type !== "image") {
+        return new Response("Yok", { status: 404 });
+      }
+      const original = await bufferFromR2(post.r2Key);
+      if (!original) {
+        return new Response("Yok", { status: 404 });
+      }
+      await saveThumbBytes(post.r2Key, original);
     }
     return await sendThumb(kod, key, post.passwordHash || (isViewOnce(post) ? "1" : null));
   } catch {

@@ -25,7 +25,8 @@ const ACCEPT: Record<MediaKind, string> = {
 const MAX_FILES = 400;
 const TTL_STORE = "imgbg-ttl";
 const PROXY_CHUNK = 3 * 1024 * 1024;
-const R2_STALL_MS = 8000;
+const PROXY_PARALLEL = 3;
+const R2_STALL_MS = 2500;
 
 function defaultTtl(kind: MediaKind) {
   return kind === "image" ? "1mo" : "1d";
@@ -285,6 +286,30 @@ function originPutUrl(proxy: OriginPut, index: number, count: number) {
   return `/api/upload/bin?${query}`;
 }
 
+function groupedXhr(assignXhr: (xhr: XMLHttpRequest | null) => void) {
+  const live = new Set<XMLHttpRequest>();
+  const handle = {
+    abort() {
+      for (const xhr of [...live]) {
+        xhr.abort();
+      }
+    },
+  } as XMLHttpRequest;
+  return (xhr: XMLHttpRequest | null) => {
+    if (xhr) {
+      live.add(xhr);
+      assignXhr(handle);
+      return;
+    }
+    for (const item of [...live]) {
+      if (item.readyState === XMLHttpRequest.DONE) {
+        live.delete(item);
+      }
+    }
+    assignXhr(live.size > 0 ? handle : null);
+  };
+}
+
 async function putViaOrigin(
   proxy: OriginPut,
   file: Blob,
@@ -293,19 +318,42 @@ async function putViaOrigin(
   assignXhr: (xhr: XMLHttpRequest | null) => void,
 ) {
   const count = Math.max(1, Math.ceil(file.size / PROXY_CHUNK));
-  let sent = 0;
-  for (let index = 0; index < count; index += 1) {
+  const loaded = Array.from({ length: count }, () => 0);
+  const report = () => onProgress(loaded.reduce((sum, value) => sum + value, 0), file.size);
+  const gate = groupedXhr(assignXhr);
+  const sendPart = (index: number) => {
     const part = file.slice(index * PROXY_CHUNK, Math.min(file.size, (index + 1) * PROXY_CHUNK));
-    await putWithXhr(
+    return putWithXhr(
       originPutUrl(proxy, index, count),
       part,
       contentType,
-      (loaded) => onProgress(sent + loaded, file.size),
-      assignXhr,
+      (value) => {
+        loaded[index] = value;
+        report();
+      },
+      gate,
       { method: "POST", failCode: "PROXY_PUT" },
-    );
-    sent += part.size;
+    ).then(() => {
+      loaded[index] = part.size;
+      report();
+    });
+  };
+  if (count === 1) {
+    await sendPart(0);
+    return;
   }
+  const bodyCount = count - 1;
+  let next = 0;
+  const workers = Math.min(PROXY_PARALLEL, bodyCount);
+  async function worker() {
+    while (next < bodyCount) {
+      const index = next;
+      next += 1;
+      await sendPart(index);
+    }
+  }
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  await sendPart(count - 1);
 }
 
 async function putObject(
@@ -376,6 +424,7 @@ export function UploadPanel({
   const [error, setError] = useState("");
   const [results, setResults] = useState<ShareResult[]>([]);
   const [expiresNote, setExpiresNote] = useState("");
+  const [galleryHint, setGalleryHint] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [fetchingUrl, setFetchingUrl] = useState(false);
@@ -734,6 +783,7 @@ export function UploadPanel({
     const uploaded: ShareResult[] = [];
     const failures: string[] = [];
     let note = "";
+    let reused = false;
     let doneBytes = 0;
 
     let index = 0;
@@ -762,6 +812,7 @@ export function UploadPanel({
         );
 
         if (prepared.existing && prepared.kod && prepared.deleteToken) {
+          reused = true;
           note = prepared.ttlLabel || note;
           uploaded.push({
             kod: prepared.kod,
@@ -875,6 +926,7 @@ export function UploadPanel({
     if (uploaded.length > 0) {
       setResults(uploaded);
       setExpiresNote(note);
+      setGalleryHint(reused);
       setModalOpen(true);
     } else if (actionRef.current === "cancel") {
       setError("");
@@ -1277,6 +1329,7 @@ export function UploadPanel({
         open={modalOpen}
         items={results}
         note={expiresNote}
+        galleryHref={galleryHint ? "/profil" : undefined}
         onDeleted={(kod) => {
           setResults((current) => {
             const found = current.find((item) => item.kod === kod);
@@ -1288,6 +1341,7 @@ export function UploadPanel({
         }}
         onClose={() => {
           setModalOpen(false);
+          setGalleryHint(false);
           results.forEach((item) => URL.revokeObjectURL(item.preview));
           setResults([]);
         }}
