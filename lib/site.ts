@@ -3,13 +3,24 @@ export const SITE_TITLE = `${SITE_NAME} — Resim, video ve ses yükle, kısa li
 export const SITE_DESCRIPTION =
   "Üye olmadan resim, video ve ses yükle; kısa linkle paylaş. Ücretsiz görsel barındırma, şifreli paylaşım ve süre seçimi.";
 export const MEDIA_CACHE_CONTROL = "public, max-age=31536000, immutable";
+export const PERLA_PATH = "/perla";
 
 export function getSiteUrl() {
-  const url =
+  const url = (
     process.env.NEXT_PUBLIC_SITE_URL ??
     process.env.BETTER_AUTH_URL ??
-    "http://localhost:3000";
-  return url.replace(/\/$/, "");
+    "http://localhost:3000"
+  ).replace(/\/$/, "");
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === "imgbg.net") {
+      parsed.hostname = "www.imgbg.net";
+      return parsed.origin;
+    }
+  } catch {
+    /* ignore */
+  }
+  return url;
 }
 
 export function shareUrl(kod: string, origin?: string) {

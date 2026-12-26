@@ -325,6 +325,7 @@ export function ProfileUploads({
           onDelete={() => setAskDelete(true)}
           onTag={(tag, mode) => void tagSelected(tag, mode)}
           onTtl={(ttl) => void applySelectedTtl(ttl)}
+          suggestions={tags}
         />
         </div>
 
@@ -376,6 +377,7 @@ export function ProfileUploads({
                 post={open}
                 pending={busy}
                 tagError={tagError}
+                knownTags={tags}
                 onPatch={(body) => patchOpen(body)}
                 onDelete={() => setAskDeleteOpen(true)}
               />

@@ -27,7 +27,6 @@ type PrepareBody = {
   size?: number;
   mime?: string;
   kod?: string;
-  viewOnce?: boolean;
 };
 
 type Ctx = {
@@ -206,7 +205,6 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
     return jsonError("MIME", `Bu dosya bu sekmeye uygun değil. (${mimeHint || "boş tür"})`);
   }
   const ttl = typeof body.ttl === "string" ? body.ttl : "1mo";
-  const viewOnce = body.viewOnce === true;
   const password = typeof body.password === "string" ? body.password.trim() : "";
   if (password && (password.length < 4 || password.length > 64)) {
     return jsonError("PASSWORD", "Şifre 4-64 karakter olmalı.");
@@ -245,12 +243,11 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
       uploadIp: ctx.uploadIp,
       uploadCity: ctx.uploadCity,
       uploadCountry: ctx.uploadCountry,
-      viewOnce,
       createdAt: new Date(),
     });
     await persistGeo(kod, ctx);
 
-    if (meta.type === "image" && !viewOnce) {
+    if (meta.type === "image") {
       void ensureThumb(r2Key).catch(() => undefined);
     }
 
@@ -260,12 +257,7 @@ async function completeUpload(body: PrepareBody, ctx: Ctx) {
       protected: Boolean(password),
       permanent: !expiresAt,
       expiresAt: expiresAt?.toISOString() ?? null,
-      ttlLabel: [
-        ttlLabel(ctx.isMember || ttl !== "forever" ? ttl : "1y", meta.type),
-        viewOnce ? "Tek kullanımlık." : "",
-      ]
-        .filter(Boolean)
-        .join(" "),
+      ttlLabel: ttlLabel(ctx.isMember || ttl !== "forever" ? ttl : "1y", meta.type),
     });
   } catch (cause) {
     return jsonError("COMPLETE", failMessage(cause), 500);

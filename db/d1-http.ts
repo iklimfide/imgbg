@@ -27,6 +27,37 @@ export async function execD1(sql: string, params: unknown[] = []) {
   return d1Raw(sql, params);
 }
 
+export async function d1Select(sql: string, params: unknown[] = []) {
+  const account = env("CLOUDFLARE_ACCOUNT_ID");
+  const databaseId = env("CLOUDFLARE_D1_DATABASE_ID");
+  const token = env("CLOUDFLARE_API_TOKEN");
+  if (!account || !databaseId || !token) {
+    throw new Error("D1 env eksik: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_D1_DATABASE_ID, CLOUDFLARE_API_TOKEN");
+  }
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database/${databaseId}/raw`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ sql, params }),
+      cache: "no-store",
+    },
+  );
+  const json = (await response.json()) as RawResponse;
+  if (!response.ok || !json.success) {
+    throw d1Error(response.status, json);
+  }
+  const results = json.result?.[0]?.results;
+  if (results && typeof results === "object" && "rows" in results && Array.isArray(results.rows)) {
+    const columns = Array.isArray(results.columns) ? results.columns.map(String) : [];
+    return { columns, rows: results.rows as unknown[][] };
+  }
+  return { columns: [] as string[], rows: [] as unknown[][] };
+}
+
 function cell(row: unknown, index: number, ...keys: string[]) {
   if (Array.isArray(row)) {
     const value = row[index];
@@ -105,6 +136,7 @@ async function d1Raw(sql: string, params: unknown[]) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ sql, params }),
+      cache: "no-store",
     },
   );
   const json = (await response.json()) as RawResponse;

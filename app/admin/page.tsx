@@ -1,10 +1,7 @@
-import { desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { AdminGallery, type AdminPostCard } from "@/components/AdminGallery";
-import { AdminNav } from "@/components/AdminNav";
-import { getDb } from "@/db";
 import { loadPostsGeo } from "@/db/d1-http";
-import { posts, user } from "@/db/schema";
+import { loadAdminPostRows } from "@/lib/admin-posts";
 import { isAdminEmail } from "@/lib/admin";
 import { getSession } from "@/lib/session";
 import { publicMediaUrl, publicThumbUrl } from "@/lib/r2";
@@ -29,19 +26,10 @@ export default async function AdminPage() {
   }
 
   const origin = getSiteUrl();
-  const db = await getDb();
   const geoMap = await loadPostsGeo().catch(
     () => new Map<string, { ip: string | null; city: string | null; country: string | null }>(),
   );
-  const items = await db
-    .select({
-      post: posts,
-      ownerName: user.name,
-    })
-    .from(posts)
-    .leftJoin(user, eq(posts.userId, user.id))
-    .orderBy(desc(posts.createdAt))
-    .limit(400);
+  const items = await loadAdminPostRows();
 
   function holderLabel(name: string | null, userId: string | null) {
     const trimmed = name?.trim();
@@ -100,22 +88,16 @@ export default async function AdminPage() {
       uploadIp: fromSql?.ip ?? geo.uploadIp ?? null,
       uploadCity: fromSql?.city ?? geo.uploadCity ?? null,
       uploadCountry: fromSql?.country ?? geo.uploadCountry ?? null,
-      viewOnce: Boolean(source.viewOnce),
-      viewedAt: iso(source.viewedAt),
       pageUrl: shareUrl(source.id, origin),
-      src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce)),
+      src: publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
       thumbSrc:
         source.type === "image" || source.type === "video"
-          ? publicThumbUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce))
-          : publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash) || Boolean(source.viewOnce)),
+          ? publicThumbUrl(source.id, source.r2Key, Boolean(source.passwordHash))
+          : publicMediaUrl(source.id, source.r2Key, Boolean(source.passwordHash)),
       tags,
     });
   }
 
-  return (
-    <div>
-      <AdminNav current="uploads" />
-      <AdminGallery posts={cards} />
-    </div>
-  );
+  cards.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+  return <AdminGallery posts={cards} />;
 }

@@ -82,6 +82,115 @@ html.mobile-preview body {
     margin-left: calc(50% - 50vw);
     padding-inline: 0.75rem;
   }
+
+  html:not(.mobile-preview) .gallery-shell-split {
+    display: grid;
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+  }
+
+  html:not(.mobile-preview) .gallery-shell-split .gallery-toolbar {
+    top: 4.5rem;
+    margin-inline: 0;
+    max-height: calc(100vh - 5.25rem);
+    overflow: auto;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+  }
+
+  html.dark:not(.mobile-preview) .gallery-shell-split .gallery-toolbar {
+    border-color: #1e293b;
+    background: #0f172a;
+  }
+}
+
+.gallery-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.gallery-card {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1rem;
+  border-width: 1px;
+  cursor: pointer;
+}
+
+.gallery-card-head {
+  position: relative;
+}
+
+.gallery-card-check {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 10;
+}
+
+.gallery-card-thumb {
+  width: 100%;
+  height: 6rem;
+  overflow: hidden;
+}
+
+.gallery-card-body {
+  min-width: 0;
+  padding: 0.5rem;
+}
+
+@media (min-width: 1024px) {
+  html:not(.mobile-preview) .gallery-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html:not(.mobile-preview) .gallery-card {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+  }
+
+  html:not(.mobile-preview) .gallery-card-head {
+    display: contents;
+  }
+
+  html:not(.mobile-preview) .gallery-card-check {
+    position: static;
+  }
+
+  html:not(.mobile-preview) .gallery-card-thumb {
+    aspect-ratio: auto;
+    width: 6rem;
+    height: 6rem;
+    flex-shrink: 0;
+    border-radius: 0.75rem;
+  }
+
+  html:not(.mobile-preview) .gallery-card-body {
+    flex: 1;
+    padding: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  html:not(.mobile-preview) .gallery-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  html:not(.mobile-preview) .gallery-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 details summary::-webkit-details-marker {

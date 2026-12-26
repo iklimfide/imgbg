@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/site";
+import { getSiteUrl, PERLA_PATH } from "@/lib/site";
 
 export default function robots(): MetadataRoute.Robots {
   const site = getSiteUrl();
@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/admin/", "/profil", "/profil/", "/api/", "/giris", "/kayit"],
+        disallow: [PERLA_PATH, `${PERLA_PATH}/`, "/profil", "/profil/", "/api/", "/giris", "/kayit"],
       },
     ],
     sitemap: `${site}/sitemap.xml`,

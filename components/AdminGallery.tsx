@@ -34,8 +34,6 @@ export type AdminPostCard = {
   uploadIp: string | null;
   uploadCity: string | null;
   uploadCountry: string | null;
-  viewOnce?: boolean;
-  viewedAt?: string | null;
   pageUrl: string;
   src: string;
   thumbSrc: string;
@@ -43,43 +41,19 @@ export type AdminPostCard = {
 };
 
 const KIND_FILTERS = [
-  {
-    key: "all",
-    label: "Tümü",
-    on: "bg-sky-600 text-white shadow-sm",
-    off: "bg-sky-100 text-sky-800 hover:bg-sky-200 dark:bg-sky-950/50 dark:text-sky-200 dark:hover:bg-sky-900/60",
-  },
-  {
-    key: "image",
-    label: "Resimler",
-    on: "bg-violet-600 text-white shadow-sm",
-    off: "bg-violet-100 text-violet-800 hover:bg-violet-200 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-900/60",
-  },
-  {
-    key: "video",
-    label: "Videolar",
-    on: "bg-fuchsia-600 text-white shadow-sm",
-    off: "bg-fuchsia-100 text-fuchsia-800 hover:bg-fuchsia-200 dark:bg-fuchsia-950/50 dark:text-fuchsia-200 dark:hover:bg-fuchsia-900/60",
-  },
-  {
-    key: "audio",
-    label: "Sesler",
-    on: "bg-rose-600 text-white shadow-sm",
-    off: "bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-900/60",
-  },
+  { key: "all", label: "Tümü" },
+  { key: "image", label: "Resimler" },
+  { key: "video", label: "Videolar" },
+  { key: "audio", label: "Sesler" },
 ] as const;
 
 type KindFilter = (typeof KIND_FILTERS)[number]["key"];
 
+const PAGE_SIZE = 80;
+
 function statusOf(post: AdminPostCard) {
   if (post.deletedAt) {
     return { key: "removed" as const, label: "Galeriden çıktı" };
-  }
-  if (post.viewOnce && post.viewedAt) {
-    return { key: "hidden" as const, label: "Tek iz · görüldü" };
-  }
-  if (post.viewOnce) {
-    return { key: "live" as const, label: "Tek iz" };
   }
   if (post.hiddenAt) {
     return { key: "hidden" as const, label: "Gizli" };
@@ -115,6 +89,7 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
   const [tagOverrides, setTagOverrides] = useState<Record<string, string[]>>({});
   const [saveNote, setSaveNote] = useState<{ text: string; url?: string } | null>(null);
   const [ask, setAsk] = useState<{ message: string; run: () => Promise<void> } | null>(null);
+  const [shown, setShown] = useState(Number.POSITIVE_INFINITY);
   const items = useMemo(
     () => posts.map((post) => (tagOverrides[post.id] ? { ...post, tags: tagOverrides[post.id] } : post)),
     [posts, tagOverrides],
@@ -165,7 +140,7 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
   const selectedUrls = filtered.filter((post) => selectedSet.has(post.id)).map((post) => post.pageUrl);
   const tableRows = useMemo(
     () =>
-      filtered.map((post) => ({
+      filtered.slice(0, shown).map((post) => ({
         ...post,
         owner:
           post.holders.length > 0
@@ -176,8 +151,9 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
                 ? "Üye"
                 : "Misafir",
       })),
-    [filtered],
+    [filtered, shown],
   );
+  const remaining = filtered.length - shown;
   const filteredRef = useRef(filtered);
   filteredRef.current = filtered;
   const toggleSelected = useCallback((id: string) => {
@@ -193,7 +169,8 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
 
   useEffect(() => {
     setSelected([]);
-  }, [filter, kind, owner, sort, tagFilter]);
+    setShown(Number.POSITIVE_INFINITY);
+  }, [filter, kind, owner, sort, tagFilter, posts.length]);
 
   useEffect(() => {
     if (!open) {
@@ -415,11 +392,11 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
 
   return (
     <>
-      <div className="gallery-shell space-y-3">
+      <div className="gallery-shell gallery-shell-split space-y-3">
         <div className="gallery-toolbar space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-base font-semibold text-slate-800 dark:text-white sm:text-lg">Yüklemeler</h1>
-          <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-[11px] text-slate-500 shadow-sm dark:bg-slate-800 dark:text-slate-300">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-white">Yüklemeler</h1>
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-300">
             {filtered.length} · {formatBytes(allBytes)}
           </span>
         </div>
@@ -436,28 +413,23 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
             ) : null}
           </p>
         ) : null}
-        <div className="grid grid-cols-4 gap-1">
-          {KIND_FILTERS.map((item) => {
-            const active = kind === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setKind(item.key)}
-                className={`min-h-9 truncate rounded-xl px-1 text-[11px] font-semibold sm:text-xs ${
-                  active ? item.on : item.off
-                }`}
-              >
-                {item.label === "Resimler" ? "Resim" : item.label === "Videolar" ? "Video" : item.label === "Sesler" ? "Ses" : item.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-3 gap-1 lg:grid-cols-1">
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as KindFilter)}
+            className="min-h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+            aria-label="Tür"
+          >
+            {KIND_FILTERS.map((item) => (
+              <option key={item.key} value={item.key}>
+                {item.label}
+              </option>
+            ))}
+          </select>
           <select
             value={owner}
             onChange={(event) => setOwner(event.target.value)}
-            className="min-h-9 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            className="min-h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
             aria-label="Kullanıcı"
           >
             <option value="all">Tüm kullanıcılar</option>
@@ -470,15 +442,15 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
           <select
             value={filter}
             onChange={(event) => setFilter(event.target.value as typeof filter)}
-            className="min-h-9 w-full rounded-xl border border-slate-200 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+            className="min-h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+            aria-label="Durum"
           >
-            <option value="all">Tümü</option>
+            <option value="all">Tüm durumlar</option>
             <option value="live">Yayında</option>
             <option value="hidden">Gizli</option>
             <option value="removed">Galeriden silinenler</option>
           </select>
         </div>
-        <TagChips tags={tags} active={tagFilter} onPick={(tag) => setTagFilter((current) => toggleTagFilter(current, tag))} />
         <GalleryBulkBar
           selectedCount={selected.length}
           allSelected={allFiltered}
@@ -505,9 +477,12 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
           }
           onTag={(tag, mode) => void tagSelected(tag, mode)}
           onTtl={(ttl) => void applySelectedTtl(ttl)}
+          suggestions={tags}
         />
         </div>
 
+        <div className="min-w-0 space-y-3">
+        <TagChips tags={tags} active={tagFilter} onPick={(tag) => setTagFilter((current) => toggleTagFilter(current, tag))} />
         <GalleryListTable
           rows={tableRows}
           selected={selected}
@@ -521,6 +496,25 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
           onToggleAll={() => setSelected(allFiltered ? [] : filtered.map((post) => post.id))}
           onOpen={openSelected}
         />
+        {remaining > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShown((current) => current + PAGE_SIZE)}
+              className="min-h-9 rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              Daha fazla · {remaining}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShown(filtered.length)}
+              className="min-h-9 rounded-xl bg-slate-800 px-3 text-xs font-semibold text-white hover:bg-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+            >
+              Hepsini göster
+            </button>
+          </div>
+        ) : null}
+        </div>
       </div>
       {open ? (
         <div
@@ -553,7 +547,7 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
                     </span>
                   )}
                 <span className="mt-1 block text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  IP: {geoField(open.uploadIp)} · Şehir: {geoField([open.uploadCity, open.uploadCountry].filter(Boolean).join(", "))}
+                  Şehir: {geoField([open.uploadCity, open.uploadCountry].filter(Boolean).join(", "))}
                 </span>
               </p>
               <MediaPreview type={open.type} src={open.src} />
@@ -562,6 +556,7 @@ export function AdminGallery({ posts }: { posts: AdminPostCard[] }) {
                 pending={busy}
                 deleteLabel="Galeriden çıkar"
                 tagError={saveNote && !saveNote.url ? saveNote.text : ""}
+                knownTags={tags}
                 onPatch={(body) => patchOpen(body)}
                 onDelete={() =>
                   setAsk({

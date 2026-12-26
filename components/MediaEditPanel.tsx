@@ -22,6 +22,7 @@ export function MediaEditPanel({
   pending,
   tagError,
   deleteLabel = "Sil",
+  knownTags = [],
   onPatch,
   onDelete,
 }: {
@@ -29,6 +30,7 @@ export function MediaEditPanel({
   pending?: boolean;
   tagError?: string;
   deleteLabel?: string;
+  knownTags?: string[];
   onPatch: (body: Record<string, unknown>) => Promise<void>;
   onDelete: () => void;
 }) {
@@ -169,7 +171,12 @@ export function MediaEditPanel({
         ) : null}
       </div>
 
-      <TagEditor tags={post.tags} pending={pending} onChange={(tags) => void onPatch({ tags })} />
+      <TagEditor
+        tags={post.tags}
+        knownTags={knownTags}
+        pending={pending}
+        onChange={(tags) => void onPatch({ tags })}
+      />
       {tagError ? <p className="text-sm text-red-600">{tagError}</p> : null}
     </div>
   );

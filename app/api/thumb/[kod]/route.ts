@@ -1,5 +1,5 @@
 import { isAdminEmail } from "@/lib/admin";
-import { getPost, isPubliclyVisible, isViewOnce } from "@/lib/posts";
+import { getPost, isPubliclyVisible } from "@/lib/posts";
 import { bufferFromR2, getFromR2, headFromR2, isR2Configured, publicMediaUrl, signedGetUrl, thumbR2Key } from "@/lib/r2";
 import { getSession } from "@/lib/session";
 import { saveThumbBytes } from "@/lib/thumb";
@@ -60,9 +60,6 @@ export async function GET(
   if (!access.ok) {
     return new Response("Bulunamadı.", { status: access.status });
   }
-  if (isViewOnce(post) && !access.admin && !access.owner) {
-    return new Response("Bulunamadı.", { status: 404 });
-  }
   try {
     const key = thumbR2Key(post.r2Key);
     const existing = await headFromR2(key);
@@ -76,7 +73,7 @@ export async function GET(
       }
       await saveThumbBytes(post.r2Key, original);
     }
-    return await sendThumb(kod, key, post.passwordHash || (isViewOnce(post) ? "1" : null));
+    return await sendThumb(kod, key, post.passwordHash);
   } catch {
     return new Response("Küçük resim üretilemedi.", { status: 500 });
   }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SignOutButton } from "@/components/SignOutButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { PERLA_PATH } from "@/lib/site";
 
 export function HeaderMenu({
   signedIn,
@@ -80,18 +81,11 @@ export function HeaderMenu({
                 {isAdmin ? (
                   <>
                     <Link
-                      href="/admin"
+                      href={PERLA_PATH}
                       onClick={() => setOpen(false)}
                       className="flex min-h-11 items-center rounded-xl px-3 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
-                      Yönetim
-                    </Link>
-                    <Link
-                      href="/admin/kullanicilar"
-                      onClick={() => setOpen(false)}
-                      className="flex min-h-11 items-center rounded-xl px-3 text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                    >
-                      Kullanıcılar
+                      Perla
                     </Link>
                   </>
                 ) : null}
